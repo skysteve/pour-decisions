@@ -1,0 +1,2789 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Pour Decisions — A Calm Colour-Sorting Puzzle</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-deep: #141820;
+      --bg-surface: #1E2430;
+      --border-subtle: rgba(226, 232, 240, 0.12);
+      --tube-w: 58px;
+      --tube-h: 184px;
+      --layer-h: 38px;
+    }
+
+    @media (max-width: 640px) {
+      :root {
+        --tube-w: 48px;
+        --tube-h: 156px;
+        --layer-h: 32px;
+      }
+    }
+
+    @media (max-width: 380px) {
+      :root {
+        --tube-w: 42px;
+        --tube-h: 140px;
+        --layer-h: 28px;
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg-deep);
+      color: #f1f5f9;
+      min-height: 100dvh;
+      margin: 0;
+      overflow-x: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Calm surface panels */
+    .surface-panel {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+    }
+
+    /* Tube wrapper: smooth ease-out elevation, zero bounce or jiggle */
+    .tube-slot {
+      position: relative;
+      width: var(--tube-w);
+      height: var(--tube-h);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      margin: 16px 11px 10px 11px;
+      cursor: pointer;
+      transition: transform 0.18s ease-out;
+      will-change: transform;
+      z-index: 1;
+    }
+
+    @media (max-width: 640px) {
+      .tube-slot {
+        margin: 14px 7px 8px 7px;
+      }
+    }
+
+    .tube-slot:hover:not(.pouring):not(.solved):not(.selected) {
+      transform: translateY(-3px);
+    }
+
+    .tube-slot.selected {
+      transform: translateY(-14px);
+      z-index: 20;
+    }
+
+    .tube-slot.pouring {
+      z-index: 40;
+      pointer-events: none;
+      transition: none;
+    }
+
+    /* Calm static border highlight for invalid moves (no shaking) */
+    .tube-slot.invalid-flash .tube-glass {
+      border-color: rgba(244, 114, 182, 0.78);
+      box-shadow: 0 0 0 3px rgba(244, 114, 182, 0.22);
+    }
+
+    /*
+     * Clean glass test tube body:
+     * ZERO inner shadows, ZERO gloss streaks, ZERO gradients over the liquid
+     * so every liquid segment renders with 100% uniform, exact RGB colour.
+     */
+    .tube-glass {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 5px 5px calc(var(--tube-w) / 2) calc(var(--tube-w) / 2);
+      border: 2px solid rgba(226, 232, 240, 0.28);
+      border-top: none;
+      background-color: rgba(255, 255, 255, 0.025);
+      box-shadow: 0 10px 24px -10px rgba(0, 0, 0, 0.45);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column-reverse;
+      padding: 0;
+      transition: box-shadow 0.2s ease-out, border-color 0.2s ease-out;
+    }
+
+    /* Crisp flared glass rim */
+    .tube-rim {
+      position: absolute;
+      top: -4px;
+      left: -4px;
+      right: -4px;
+      height: 7px;
+      border-radius: 999px;
+      background-color: rgba(226, 232, 240, 0.14);
+      border: 1.5px solid rgba(226, 232, 240, 0.34);
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    /* Selected outline */
+    .tube-slot.selected .tube-glass {
+      border-color: rgba(125, 211, 252, 0.8);
+      box-shadow:
+        0 0 0 3px rgba(56, 189, 248, 0.2),
+        0 12px 24px -10px rgba(0, 0, 0, 0.5);
+    }
+
+    /* Solved tube calm static outline */
+    .tube-slot.solved .tube-glass {
+      border-color: rgba(230, 194, 58, 0.65);
+      box-shadow:
+        0 0 0 2px rgba(230, 194, 58, 0.18),
+        0 10px 24px -10px rgba(0, 0, 0, 0.45);
+    }
+
+    /* Clean cork stopper for solved tubes (smooth ease-out, no bounce) */
+    .tube-cork {
+      position: absolute;
+      top: -15px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-6px);
+      width: 66%;
+      height: 16px;
+      border-radius: 4px 4px 2px 2px;
+      background-color: #9C6644;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 9;
+      transition: transform 0.22s ease-out, opacity 0.22s ease-out;
+    }
+
+    .tube-slot.solved .tube-cork {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Calm, steady hint outlines (no pulsing or blinking) */
+    .tube-slot.hint-source .tube-glass {
+      border-color: #38bdf8;
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.32);
+    }
+
+    .tube-slot.hint-target .tube-glass {
+      border-color: #34d399;
+      box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.32);
+    }
+
+    .hint-badge {
+      position: absolute;
+      top: -26px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      padding: 2px 7px;
+      border-radius: 999px;
+      white-space: nowrap;
+      pointer-events: none;
+      z-index: 25;
+    }
+
+    /* 100% flat, uniform, solid colour liquid layers */
+    .liquid-layer {
+      width: 100%;
+      height: var(--layer-h);
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+
+    /* Crisp 1px divider only between two different colours */
+    .liquid-layer.has-border-bottom {
+      border-bottom: 1px solid rgba(20, 24, 32, 0.22);
+    }
+
+    /* Mystery Mode veiled liquid layers (flat muted slate, zero shimmer) */
+    .liquid-layer.veiled {
+      background-color: #2A3241;
+    }
+
+    .liquid-layer.veiled.has-border-bottom {
+      border-bottom: 1px solid rgba(15, 20, 28, 0.42);
+    }
+
+    .veiled-symbol {
+      font-size: 14px;
+      font-weight: 800;
+      color: rgba(203, 213, 225, 0.55);
+      pointer-events: none;
+    }
+
+    /* Colorblind symbol inside liquid */
+    .layer-symbol {
+      font-size: 13px;
+      font-weight: 800;
+      color: rgba(255, 255, 255, 0.94);
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.16s ease-out;
+    }
+
+    body.symbols-on .layer-symbol {
+      opacity: 1;
+    }
+
+    /* Fullscreen SVG overlay for crisp, tapered solid-colour pour stream */
+    #pour-svg {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      z-index: 35;
+    }
+
+    /* Fullscreen Canvas overlay for the end-of-level cauldron celebration */
+    #victory-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      z-index: 45;
+    }
+
+    /* Action buttons (calm colour transition only, no bounce) */
+    .action-btn {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      color: #cbd5e1;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 0.16s ease-out, border-color 0.16s ease-out, color 0.16s ease-out;
+      min-width: 68px;
+    }
+
+    .action-btn:hover:not(:disabled) {
+      background-color: #283040;
+      border-color: rgba(226, 232, 240, 0.22);
+      color: #f8fafc;
+    }
+
+    .action-btn:disabled {
+      opacity: 0.38;
+      cursor: not-allowed;
+    }
+
+    .action-btn.active-toggle {
+      background-color: rgba(56, 189, 248, 0.14);
+      border-color: rgba(56, 189, 248, 0.45);
+      color: #7dd3fc;
+    }
+
+    /* Toast notification */
+    #toast {
+      position: fixed;
+      bottom: 98px;
+      left: 50%;
+      transform: translateX(-50%);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease-out;
+      z-index: 60;
+    }
+
+    #toast.show {
+      opacity: 1;
+    }
+
+    /* Calm Dead-End Banner (sits cleanly above footer, zero layout shift) */
+    #dead-end-banner {
+      position: fixed;
+      bottom: 96px;
+      left: 50%;
+      transform: translateX(-50%);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease-out;
+      z-index: 55;
+      border-color: rgba(251, 191, 36, 0.35);
+    }
+
+    #dead-end-banner.show {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    /* Calm modal fade-in */
+    .modal-backdrop {
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease-out;
+    }
+
+    .modal-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Crisp SVG Overlay for Concurrent Pouring Streams -->
+  <svg id="pour-svg" aria-hidden="true"></svg>
+
+  <!-- Fullscreen Canvas Overlay for End-of-Level Cauldron Celebration -->
+  <canvas id="victory-canvas" aria-hidden="true"></canvas>
+
+  <!-- Top Navigation & Stats Bar -->
+  <header class="w-full max-w-4xl mx-auto px-4 pt-4 pb-2 flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-xl bg-[#253044] border border-white/10 flex items-center justify-center">
+        <svg class="w-5 h-5 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 3h6"/><path d="M10 3v7.4a2 2 0 0 1-.5 1.3L6 15.8A3 3 0 0 0 8.2 21h7.6a3 3 0 0 0 2.2-5.2l-3.5-4.1a2 2 0 0 1-.5-1.3V3"/>
+        </svg>
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white leading-tight">Pour Decisions</h1>
+          <span id="mystery-badge" class="hidden px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-violet-500/20 text-violet-300 border border-violet-400/30">Mystery</span>
+        </div>
+        <p class="text-[11px] text-slate-400 font-medium">A calm colour-sorting puzzle</p>
+      </div>
+    </div>
+
+    <!-- Level Controls & Move Counter -->
+    <div class="flex items-center gap-2">
+      <div class="surface-panel rounded-xl flex items-center overflow-hidden">
+        <button id="btn-prev-level" class="px-2.5 py-2 text-slate-400 hover:text-white hover:bg-slate-700/50 transition disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer" title="Previous Level" aria-label="Previous Level">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
+        <button id="btn-level-picker" class="px-2.5 py-2 flex items-center gap-1.5 hover:bg-slate-700/50 transition cursor-pointer" title="Choose Level or Difficulty">
+          <span class="text-[11px] font-semibold text-sky-400 uppercase tracking-wider" id="mode-label">Level</span>
+          <span class="text-sm font-extrabold text-white tabular-nums" id="level-display">1</span>
+        </button>
+        <button id="btn-next-level" class="px-2.5 py-2 text-slate-400 hover:text-white hover:bg-slate-700/50 transition disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer" title="Next Level" aria-label="Next Level">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+        </button>
+      </div>
+
+      <div class="surface-panel px-3.5 py-2 rounded-xl flex items-center gap-2">
+        <span class="text-xs font-medium text-slate-400">Moves</span>
+        <span class="text-sm font-bold text-white tabular-nums" id="moves-display">0</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Game Board -->
+  <main class="flex-1 flex flex-col items-center justify-center w-full max-w-4xl mx-auto px-3 py-4">
+    <div id="board" class="flex flex-col items-center justify-center gap-5 sm:gap-7 w-full">
+      <!-- Rows of tubes are dynamically rendered here -->
+    </div>
+  </main>
+
+  <!-- Calm Dead-End Detection Banner -->
+  <div id="dead-end-banner" class="surface-panel px-3.5 py-2 rounded-2xl shadow-xl flex items-center gap-3 max-w-[94vw]">
+    <!-- Disappointed Alchemist Witch Portrait -->
+    <div class="w-11 h-11 shrink-0 rounded-xl bg-[#141820] border border-indigo-400/25 flex items-center justify-center overflow-hidden" aria-hidden="true">
+      <svg class="w-11 h-11" viewBox="0 0 64 64" fill="none">
+        <!-- Cloak & shoulders -->
+        <path d="M12 64 C14 50, 22 46, 32 46 C42 46, 50 50, 52 64 Z" fill="#27245c"/>
+        <path d="M24 47 L32 54 L40 47" stroke="#6366f1" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="32" cy="54" r="2.2" fill="#e6c23a"/>
+        <!-- Hair back -->
+        <path d="M18 32 C16 42, 18 50, 23 52 L41 52 C46 50, 48 42, 46 32 Z" fill="#3b2259"/>
+        <!-- Face -->
+        <ellipse cx="32" cy="36" rx="11" ry="11.5" fill="#f2d5c4"/>
+        <!-- Side hair bangs -->
+        <path d="M21 31 C22 25, 29 25, 31 28 C27 29, 24 31, 22 35 Z" fill="#3b2259"/>
+        <path d="M43 31 C42 25, 35 25, 33 28 C37 29, 40 31, 42 35 Z" fill="#3b2259"/>
+        <!-- Unimpressed half-lidded eyes -->
+        <ellipse cx="27.5" cy="36.5" rx="2.4" ry="2.2" fill="#1e2430"/>
+        <ellipse cx="36.5" cy="36.5" rx="2.4" ry="2.2" fill="#1e2430"/>
+        <circle cx="28.3" cy="36.2" r="0.7" fill="#ffffff"/>
+        <circle cx="37.3" cy="36.2" r="0.7" fill="#ffffff"/>
+        <!-- Heavy disappointed eyelids -->
+        <path d="M24.2 35.6 L30.8 36.2 L30.8 33.4 L24.2 33.4 Z" fill="#f2d5c4"/>
+        <path d="M33.2 36.2 L39.8 35.6 L39.8 33.4 L33.2 33.4 Z" fill="#f2d5c4"/>
+        <path d="M24.5 35.6 L30.5 36.1" stroke="#3b2259" stroke-width="1.5" stroke-linecap="round"/>
+        <path d="M33.5 36.1 L39.5 35.6" stroke="#3b2259" stroke-width="1.5" stroke-linecap="round"/>
+        <!-- Furrowed disappointed eyebrows -->
+        <path d="M24.5 32.8 Q27.5 31.8 30.2 33.2" stroke="#3b2259" stroke-width="1.4" stroke-linecap="round"/>
+        <path d="M39.5 32.8 Q36.5 31.8 33.8 33.2" stroke="#3b2259" stroke-width="1.4" stroke-linecap="round"/>
+        <!-- Flat / downturned unimpressed frown -->
+        <path d="M28.5 42.6 Q32 40.6 35.5 42.4" stroke="#7c4a46" stroke-width="1.6" stroke-linecap="round"/>
+        <!-- Pointed witch's hat -->
+        <ellipse cx="32" cy="25.5" rx="21" ry="5" fill="#312e81" stroke="#6366f1" stroke-width="1.2"/>
+        <path d="M20 25 Q25 11 38 4 Q35 15 43 25 Z" fill="#3730a3" stroke="#6366f1" stroke-width="1.2" stroke-linejoin="round"/>
+        <path d="M21.5 22.5 L42.5 22.5 L43 25.2 L21 25.2 Z" fill="#e6c23a"/>
+        <rect x="29.5" y="21.8" width="5" height="3.8" rx="0.8" fill="#fef08a"/>
+      </svg>
+    </div>
+    <div class="flex flex-col min-w-0">
+      <span id="dead-end-text" class="text-xs sm:text-sm font-medium text-amber-200 leading-snug">No moves left — a pour decision.</span>
+    </div>
+    <div class="flex items-center gap-1.5 shrink-0">
+      <button id="btn-deadend-undo" class="px-2.5 py-1.5 rounded-lg bg-slate-700/80 hover:bg-slate-600 text-xs font-semibold text-white transition cursor-pointer">Undo</button>
+      <button id="btn-deadend-restart" class="px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/30 text-xs font-semibold text-amber-200 transition cursor-pointer">Restart</button>
+    </div>
+  </div>
+
+  <!-- Toast Message -->
+  <div id="toast" class="surface-panel px-4 py-2 rounded-full text-xs sm:text-sm font-medium text-slate-100 shadow-lg"></div>
+
+  <!-- Bottom Controls Bar -->
+  <footer class="w-full max-w-2xl mx-auto px-3 pb-5 pt-2">
+    <div class="flex flex-wrap items-center justify-center gap-2 sm:gap-2.5">
+      <button id="btn-undo" class="action-btn" title="Undo Move (Z / Ctrl+Z)">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+        <span>Undo</span>
+      </button>
+
+      <button id="btn-restart" class="action-btn" title="Restart Level (R)">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+        <span>Restart</span>
+      </button>
+
+      <button id="btn-hint" class="action-btn" title="Smart Hint">
+        <svg class="w-5 h-5 text-amber-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg>
+        <span>Hint</span>
+      </button>
+
+      <button id="btn-symbols" class="action-btn" title="Toggle Colorblind Symbols">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 22 22 22 12 2"/></svg>
+        <span>Symbols</span>
+      </button>
+
+      <button id="btn-sound" class="action-btn" title="Toggle Sound Effects">
+        <svg id="icon-sound-on" class="w-5 h-5 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+        <svg id="icon-sound-off" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+        <span>Sound</span>
+      </button>
+    </div>
+  </footer>
+
+  <!-- Level Complete Modal (Calm Fade-In, Zero Confetti) -->
+  <div id="win-modal" class="modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4">
+    <div class="surface-panel w-full max-w-sm rounded-2xl p-6 text-center shadow-2xl">
+      <div class="w-14 h-14 mx-auto mb-4 rounded-2xl bg-[#253044] border border-white/10 flex items-center justify-center">
+        <svg class="w-7 h-7 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+      </div>
+      <h2 class="text-xl font-extrabold text-white mb-1">Level Complete</h2>
+      <p class="text-sm text-slate-300 mb-6" id="win-subtitle">Sorted cleanly in 14 moves.</p>
+      <div class="flex gap-3">
+        <button id="btn-win-replay" class="flex-1 py-2.5 px-4 rounded-xl bg-slate-700/80 hover:bg-slate-600 text-sm font-semibold text-slate-200 transition cursor-pointer">Replay</button>
+        <button id="btn-win-next" class="flex-1 py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-500 text-sm font-bold text-white transition cursor-pointer">Next Level</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Level & Difficulty Picker Modal -->
+  <div id="picker-modal" class="modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4">
+    <div class="surface-panel w-full max-w-md rounded-2xl p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-base font-extrabold text-white">Select Mode &amp; Level</h2>
+        <button id="btn-close-picker" class="p-1.5 rounded-lg hover:bg-slate-700/70 text-slate-400 hover:text-white transition cursor-pointer">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+
+      <!-- Quick Play Difficulty Presets -->
+      <p class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Quick Play Preset</p>
+      <div class="grid grid-cols-3 gap-2 mb-5">
+        <button data-diff="easy" class="diff-btn py-2.5 px-3 rounded-xl bg-[#141820] hover:bg-emerald-500/15 border border-white/10 hover:border-emerald-400/50 text-xs font-bold text-emerald-300 transition cursor-pointer">
+          Easy<br><span class="text-[10px] font-normal text-slate-400">4 Colours</span>
+        </button>
+        <button data-diff="medium" class="diff-btn py-2.5 px-3 rounded-xl bg-[#141820] hover:bg-amber-500/15 border border-white/10 hover:border-amber-400/50 text-xs font-bold text-amber-300 transition cursor-pointer">
+          Medium<br><span class="text-[10px] font-normal text-slate-400">7 Colours</span>
+        </button>
+        <button data-diff="hard" class="diff-btn py-2.5 px-3 rounded-xl bg-[#141820] hover:bg-rose-500/15 border border-white/10 hover:border-rose-400/50 text-xs font-bold text-rose-300 transition cursor-pointer">
+          Hard<br><span class="text-[10px] font-normal text-slate-400">10 Colours</span>
+        </button>
+      </div>
+
+      <!-- Progressive Levels Grid -->
+      <div class="flex items-center justify-between mb-2">
+        <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Endless Progression</p>
+        <span class="text-xs text-sky-400 font-medium" id="unlocked-info">Unlocked: 1</span>
+      </div>
+      <div id="level-grid" class="grid grid-cols-5 gap-2 max-h-52 overflow-y-auto pr-1">
+        <!-- Populated dynamically -->
+      </div>
+
+      <!-- Jump to Any Level & Save Status -->
+      <div class="mt-4 pt-3.5 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
+        <form id="jump-level-form" class="flex items-center gap-2">
+          <label for="jump-level-input" class="text-xs text-slate-400 font-medium">Jump to level</label>
+          <input id="jump-level-input" type="number" min="1" max="999" inputmode="numeric" placeholder="e.g. 18" class="w-20 px-2.5 py-1.5 rounded-lg bg-[#141820] border border-white/15 text-xs font-semibold text-white placeholder-slate-500 focus:outline-none focus:border-sky-400" />
+          <button type="submit" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white transition cursor-pointer">Go</button>
+        </form>
+        <span id="sync-status" class="text-[11px] font-medium text-slate-400">Checking save…</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      /* =========================================================================
+         1. CONSTANTS & PERCEPTUALLY DISTINCT SOLID COLOUR PALETTE
+         ========================================================================= */
+      const CAPACITY = 4;
+
+      // 12 high-contrast, perceptually distinct flat solid colours + colorblind shapes
+      const PALETTE = [
+        { id: 0,  name: 'Crimson Red',   hex: '#D9434E', symbol: '●' },
+        { id: 1,  name: 'Cobalt Blue',   hex: '#3B6FD4', symbol: '▲' },
+        { id: 2,  name: 'Emerald Green', hex: '#38A169', symbol: '■' },
+        { id: 3,  name: 'Golden Yellow', hex: '#E6C23A', symbol: '◆' },
+        { id: 4,  name: 'Royal Violet',  hex: '#8B5CF6', symbol: '★' },
+        { id: 5,  name: 'Tangerine',     hex: '#E8833A', symbol: '✚' },
+        { id: 6,  name: 'Teal',          hex: '#149696', symbol: '▼' },
+        { id: 7,  name: 'Berry Pink',    hex: '#D9468F', symbol: '✦' },
+        { id: 8,  name: 'Warm Cocoa',    hex: '#9C6644', symbol: '⬟' },
+        { id: 9,  name: 'Olive',         hex: '#849B3E', symbol: '⬢' },
+        { id: 10, name: 'Coral',         hex: '#F07167', symbol: '✖' },
+        { id: 11, name: 'Slate Indigo',  hex: '#5C6BC0', symbol: '◎' }
+      ];
+
+      /* =========================================================================
+         2. WEB AUDIO API SOUND ENGINE (Gentle, Muted by Default)
+         ========================================================================= */
+      class SoundEngine {
+        constructor() {
+          this.ctx = null;
+          this.enabled = false;
+        }
+
+        unlock() {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) this.ctx = new AudioCtx();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+        }
+
+        playSelect() {
+          if (!this.enabled) return;
+          this.unlock();
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(440, now);
+          osc.frequency.exponentialRampToValueAtTime(510, now + 0.055);
+          gain.gain.setValueAtTime(0.045, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.08);
+        }
+
+        playInvalid() {
+          if (!this.enabled) return;
+          this.unlock();
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(200, now);
+          osc.frequency.exponentialRampToValueAtTime(155, now + 0.11);
+          gain.gain.setValueAtTime(0.045, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.13);
+        }
+
+        playPour(layersCount = 1) {
+          if (!this.enabled) return;
+          this.unlock();
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+          const steps = Math.min(layersCount + 1, 4);
+          for (let i = 0; i < steps; i++) {
+            const t = now + i * 0.11;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sine';
+            const baseFreq = 290 + i * 52;
+            osc.frequency.setValueAtTime(baseFreq, t);
+            osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.22, t + 0.12);
+            gain.gain.setValueAtTime(0.04, t);
+            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(t);
+            osc.stop(t + 0.15);
+          }
+        }
+
+        playTubeComplete() {
+          if (!this.enabled) return;
+          this.unlock();
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+          const notes = [440, 554.37, 659.25];
+          notes.forEach((freq, idx) => {
+            const t = now + idx * 0.065;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, t);
+            gain.gain.setValueAtTime(0.045, t);
+            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(t);
+            osc.stop(t + 0.3);
+          });
+        }
+
+        playWin() {
+          if (!this.enabled) return;
+          this.unlock();
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+          const chord = [440, 554.37, 659.25, 880];
+          chord.forEach((freq, idx) => {
+            const t = now + idx * 0.085;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, t);
+            gain.gain.setValueAtTime(0.05, t);
+            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(t);
+            osc.stop(t + 0.6);
+          });
+        }
+
+        playCauldronDrop(stepIndex = 0) {
+          if (!this.enabled) return;
+          this.unlock();
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+          const scale = [330, 370, 415, 440, 494, 554, 622, 659, 740, 830];
+          const freq = scale[stepIndex % scale.length];
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq * 0.88, now);
+          osc.frequency.exponentialRampToValueAtTime(freq * 1.12, now + 0.12);
+          gain.gain.setValueAtTime(0.038, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.17);
+        }
+
+        playPotionBloom() {
+          if (!this.enabled) return;
+          this.unlock();
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+          const notes = [523.25, 659.25, 783.99, 1046.5];
+          notes.forEach((freq, idx) => {
+            const t = now + idx * 0.055;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, t);
+            gain.gain.setValueAtTime(0.04, t);
+            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(t);
+            osc.stop(t + 0.48);
+          });
+        }
+      }
+
+      const sound = new SoundEngine();
+
+      /* =========================================================================
+         3. GAME STATE & PERSISTENCE
+         ========================================================================= */
+      const state = {
+        mode: 'progressive', // 'progressive' | 'easy' | 'medium' | 'hard'
+        level: 1,
+        highestUnlocked: 1,
+        tubes: [],           // Array of arrays of colour IDs (bottom to top)
+        initialTubes: [],    // Snapshot for Restart
+        isMystery: false,    // True when lower layers are veiled until exposed
+        revealedFrom: [],    // Per-tube lowest visible layer index
+        initialRevealedFrom: [], // Snapshot for Restart
+        history: [],         // Stack of { tubes, revealedFrom } snapshots for Undo
+        moves: 0,
+        selectedIdx: null,
+        activePours: new Set(), // Active concurrent pour animation jobs
+        busyTubes: new Set(),   // Tube indices currently animating
+        hintPair: null,      // { from, to } or null
+        deadEndReason: null, // 'no_moves' | 'unsolvable' | null
+        symbolsOn: false,
+        soundOn: false,      // Muted by default
+        optimalResult: null, // { moves, isExact } | null while calculating
+        solverJobId: 0       // Cancels stale background solver runs
+      };
+
+      // Cache optimal results by canonical starting board key
+      const optimalCache = new Map();
+
+      // Browser localStorage persistence (zero external backend or API keys)
+      const STORAGE_KEY = 'pour_decisions_progress_v1';
+      let syncStatusText = 'Session only';
+
+      function saveProgress() {
+        try {
+          const payload = JSON.stringify({
+            level: state.level,
+            highestUnlocked: state.highestUnlocked,
+            symbolsOn: state.symbolsOn,
+            soundOn: state.soundOn,
+            updatedAt: Date.now()
+          });
+          window.localStorage.setItem(STORAGE_KEY, payload);
+          syncStatusText = 'Saved in browser';
+        } catch (err) {
+          syncStatusText = 'Session only';
+        }
+      }
+
+      function loadProgress() {
+        try {
+          const raw = window.localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (typeof parsed.level === 'number' && parsed.level >= 1) {
+              state.level = Math.floor(parsed.level);
+            }
+            if (typeof parsed.highestUnlocked === 'number' && parsed.highestUnlocked >= 1) {
+              state.highestUnlocked = Math.max(state.level, Math.floor(parsed.highestUnlocked));
+            }
+            if (typeof parsed.symbolsOn === 'boolean') {
+              state.symbolsOn = parsed.symbolsOn;
+            }
+            if (typeof parsed.soundOn === 'boolean') {
+              state.soundOn = parsed.soundOn;
+            }
+          } else {
+            // Verify write access on first visit so the status indicator is accurate
+            window.localStorage.setItem(STORAGE_KEY + '_test', '1');
+            window.localStorage.removeItem(STORAGE_KEY + '_test');
+          }
+          syncStatusText = 'Saved in browser';
+          return true;
+        } catch (err) {
+          syncStatusText = 'Session only';
+          return false;
+        }
+      }
+
+      /* =========================================================================
+         4. CORE PUZZLE RULES & A* SOLVER ENGINE
+         ========================================================================= */
+      function cloneTubes(tubes) {
+        return tubes.map(t => t.slice());
+      }
+
+      function isTubeSolved(tube) {
+        if (tube.length !== CAPACITY) return false;
+        const c = tube[0];
+        for (let i = 1; i < CAPACITY; i++) {
+          if (tube[i] !== c) return false;
+        }
+        return true;
+      }
+
+      function isBoardSolved(tubes) {
+        for (let i = 0; i < tubes.length; i++) {
+          const t = tubes[i];
+          if (t.length === 0) continue;
+          if (!isTubeSolved(t)) return false;
+        }
+        return true;
+      }
+
+      function countTopContiguous(tube) {
+        if (tube.length === 0) return 0;
+        const top = tube[tube.length - 1];
+        let count = 1;
+        for (let i = tube.length - 2; i >= 0; i--) {
+          if (tube[i] === top) count++;
+          else break;
+        }
+        return count;
+      }
+
+      function canPour(src, dst) {
+        if (src.length === 0) return false;
+        if (dst.length >= CAPACITY) return false;
+        if (dst.length === 0) return true;
+        return src[src.length - 1] === dst[dst.length - 1];
+      }
+
+      function encodeCanonical(tubes) {
+        return tubes.map(t => t.join(',')).sort().join('|');
+      }
+
+      /**
+       * Calm, zero-false-positive Dead-End Detector:
+       * 1. Returns 'no_moves' immediately if no meaningful legal pour exists.
+       * 2. Runs a fast bounded BFS (up to 1,800 states); returns 'unsolvable'
+       *    ONLY if the entire reachable state space is exhausted with no win.
+       */
+      function detectDeadEnd(tubes) {
+        if (isBoardSolved(tubes)) return null;
+
+        let hasMeaningfulMove = false;
+        for (let i = 0; i < tubes.length && !hasMeaningfulMove; i++) {
+          const src = tubes[i];
+          if (src.length === 0 || isTubeSolved(src)) continue;
+          const srcIsMono = countTopContiguous(src) === src.length;
+          for (let j = 0; j < tubes.length; j++) {
+            if (i === j) continue;
+            const dst = tubes[j];
+            if (!canPour(src, dst)) continue;
+            if (dst.length === 0 && srcIsMono) continue;
+            hasMeaningfulMove = true;
+            break;
+          }
+        }
+        if (!hasMeaningfulMove) return 'no_moves';
+
+        const MAX_NODES = 1800;
+        const queue = [tubes];
+        const visited = new Set([encodeCanonical(tubes)]);
+        let head = 0;
+
+        while (head < queue.length && head < MAX_NODES) {
+          const ts = queue[head++];
+
+          for (let i = 0; i < ts.length; i++) {
+            const src = ts[i];
+            if (src.length === 0 || isTubeSolved(src)) continue;
+            const srcTopCount = countTopContiguous(src);
+            const srcIsMono = srcTopCount === src.length;
+            let usedEmptyDst = false;
+
+            for (let j = 0; j < ts.length; j++) {
+              if (i === j) continue;
+              const dst = ts[j];
+              if (!canPour(src, dst)) continue;
+              if (dst.length === 0) {
+                if (srcIsMono || usedEmptyDst) continue;
+                usedEmptyDst = true;
+              }
+
+              const pourCount = Math.min(srcTopCount, CAPACITY - dst.length);
+              const next = cloneTubes(ts);
+              for (let k = 0; k < pourCount; k++) next[j].push(next[i].pop());
+
+              if (isBoardSolved(next)) return null;
+
+              const key = encodeCanonical(next);
+              if (!visited.has(key)) {
+                visited.add(key);
+                queue.push(next);
+              }
+            }
+          }
+        }
+
+        // Exhausted every reachable state without finding a solution
+        if (head === queue.length && head < MAX_NODES) return 'unsolvable';
+        return null;
+      }
+
+      /**
+       * Minimal Binary Min-Heap for fast A* priority queue operations.
+       */
+      class MinHeap {
+        constructor() {
+          this.items = [];
+        }
+        get size() {
+          return this.items.length;
+        }
+        push(item) {
+          this.items.push(item);
+          this._bubbleUp(this.items.length - 1);
+        }
+        pop() {
+          if (this.items.length === 0) return null;
+          const top = this.items[0];
+          const last = this.items.pop();
+          if (this.items.length > 0) {
+            this.items[0] = last;
+            this._sinkDown(0);
+          }
+          return top;
+        }
+        _bubbleUp(i) {
+          while (i > 0) {
+            const p = (i - 1) >> 1;
+            if (this.items[i].f < this.items[p].f || (this.items[i].f === this.items[p].f && this.items[i].h < this.items[p].h)) {
+              [this.items[i], this.items[p]] = [this.items[p], this.items[i]];
+              i = p;
+            } else break;
+          }
+        }
+        _sinkDown(i) {
+          const n = this.items.length;
+          while (true) {
+            let smallest = i;
+            const l = (i << 1) + 1;
+            const r = l + 1;
+            if (l < n && (this.items[l].f < this.items[smallest].f || (this.items[l].f === this.items[smallest].f && this.items[l].h < this.items[smallest].h))) {
+              smallest = l;
+            }
+            if (r < n && (this.items[r].f < this.items[smallest].f || (this.items[r].f === this.items[smallest].f && this.items[r].h < this.items[smallest].h))) {
+              smallest = r;
+            }
+            if (smallest !== i) {
+              [this.items[i], this.items[smallest]] = [this.items[smallest], this.items[i]];
+              i = smallest;
+            } else break;
+          }
+        }
+      }
+
+      /**
+       * Admissible heuristic for Water Sort A*:
+       * h(state) = (total adjacent colour transitions across all tubes)
+       *          + sum over each colour c of max(0, count_of_tubes_whose_bottom_is_c - 1)
+       */
+      function admissibleHeuristic(tubes) {
+        let transitions = 0;
+        const bottomCounts = new Int8Array(PALETTE.length);
+        for (let i = 0; i < tubes.length; i++) {
+          const t = tubes[i];
+          const len = t.length;
+          if (len === 0) continue;
+          bottomCounts[t[0]]++;
+          for (let j = 1; j < len; j++) {
+            if (t[j] !== t[j - 1]) transitions++;
+          }
+        }
+        let bottomPenalty = 0;
+        for (let c = 0; c < bottomCounts.length; c++) {
+          if (bottomCounts[c] > 1) bottomPenalty += (bottomCounts[c] - 1);
+        }
+        return transitions + bottomPenalty;
+      }
+
+      /**
+       * Fast weighted A* fallback if exact A* exceeds its expansion budget.
+       */
+      function runWeightedFallback(startTubes, maxNodes = 45000) {
+        if (isBoardSolved(startTubes)) return 0;
+        const weight = 2.2;
+        const open = new MinHeap();
+        const bestG = new Map();
+        const startKey = encodeCanonical(startTubes);
+        const startH = admissibleHeuristic(startTubes);
+
+        bestG.set(startKey, 0);
+        open.push({ state: startTubes, g: 0, h: startH, f: startH * weight });
+
+        let expanded = 0;
+        while (open.size > 0 && expanded < maxNodes) {
+          const cur = open.pop();
+          const curKey = encodeCanonical(cur.state);
+          if (cur.g > bestG.get(curKey)) continue;
+          if (isBoardSolved(cur.state)) return cur.g;
+
+          expanded++;
+          const ts = cur.state;
+
+          for (let i = 0; i < ts.length; i++) {
+            const src = ts[i];
+            if (src.length === 0 || isTubeSolved(src)) continue;
+            const srcTopCount = countTopContiguous(src);
+            const srcIsMono = srcTopCount === src.length;
+            let usedEmptyDst = false;
+
+            for (let j = 0; j < ts.length; j++) {
+              if (i === j) continue;
+              const dst = ts[j];
+              if (!canPour(src, dst)) continue;
+
+              if (dst.length === 0) {
+                if (srcIsMono || usedEmptyDst) continue;
+                usedEmptyDst = true;
+              }
+
+              const pourCount = Math.min(srcTopCount, CAPACITY - dst.length);
+              const next = cloneTubes(ts);
+              for (let k = 0; k < pourCount; k++) next[j].push(next[i].pop());
+
+              const nextG = cur.g + 1;
+              const nextKey = encodeCanonical(next);
+              const prevG = bestG.get(nextKey);
+              if (prevG === undefined || nextG < prevG) {
+                bestG.set(nextKey, nextG);
+                const h = admissibleHeuristic(next);
+                open.push({ state: next, g: nextG, h, f: nextG + h * weight });
+              }
+            }
+          }
+        }
+        return null;
+      }
+
+      /**
+       * Asynchronous, time-sliced exact A* solver (8ms chunks) so UI stays 100% responsive.
+       * Falls back to weighted A* if expansion budget (120,000 states) is exceeded.
+       */
+      function startOptimalSolverAsync(startTubes) {
+        const jobId = ++state.solverJobId;
+        const startKey = encodeCanonical(startTubes);
+
+        if (optimalCache.has(startKey)) {
+          state.optimalResult = optimalCache.get(startKey);
+          if (winModal.classList.contains('open')) updateWinModalCopy();
+          return;
+        }
+
+        state.optimalResult = null;
+        if (isBoardSolved(startTubes)) {
+          const res = { moves: 0, isExact: true };
+          optimalCache.set(startKey, res);
+          state.optimalResult = res;
+          return;
+        }
+
+        const MAX_NODES = 120000;
+        const CHUNK_MS = 8;
+        const open = new MinHeap();
+        const bestG = new Map();
+        const startH = admissibleHeuristic(startTubes);
+
+        bestG.set(startKey, 0);
+        open.push({ state: cloneTubes(startTubes), g: 0, h: startH, f: startH });
+
+        let expanded = 0;
+
+        function finish(result) {
+          if (jobId !== state.solverJobId) return;
+          if (result) {
+            optimalCache.set(startKey, result);
+          }
+          state.optimalResult = result;
+          if (winModal.classList.contains('open')) {
+            updateWinModalCopy();
+          }
+        }
+
+        function step() {
+          if (jobId !== state.solverJobId) return;
+          const sliceStart = performance.now();
+
+          while (open.size > 0 && expanded < MAX_NODES) {
+            const cur = open.pop();
+            const curKey = encodeCanonical(cur.state);
+            if (cur.g > bestG.get(curKey)) continue;
+
+            if (isBoardSolved(cur.state)) {
+              finish({ moves: cur.g, isExact: true });
+              return;
+            }
+
+            expanded++;
+            const ts = cur.state;
+
+            for (let i = 0; i < ts.length; i++) {
+              const src = ts[i];
+              if (src.length === 0 || isTubeSolved(src)) continue;
+              const srcTopCount = countTopContiguous(src);
+              const srcIsMono = srcTopCount === src.length;
+              let usedEmptyDst = false;
+
+              for (let j = 0; j < ts.length; j++) {
+                if (i === j) continue;
+                const dst = ts[j];
+                if (!canPour(src, dst)) continue;
+
+                // Prune useless moves: never pour a pure single-colour tube into an empty tube,
+                // and only consider at most one empty tube as destination per source tube.
+                if (dst.length === 0) {
+                  if (srcIsMono || usedEmptyDst) continue;
+                  usedEmptyDst = true;
+                }
+
+                const pourCount = Math.min(srcTopCount, CAPACITY - dst.length);
+                const next = cloneTubes(ts);
+                for (let k = 0; k < pourCount; k++) next[j].push(next[i].pop());
+
+                const nextG = cur.g + 1;
+                const nextKey = encodeCanonical(next);
+                const prevG = bestG.get(nextKey);
+                if (prevG === undefined || nextG < prevG) {
+                  bestG.set(nextKey, nextG);
+                  const h = admissibleHeuristic(next);
+                  open.push({ state: next, g: nextG, h, f: nextG + h });
+                }
+              }
+            }
+
+            if ((expanded & 127) === 0 && (performance.now() - sliceStart) >= CHUNK_MS) {
+              setTimeout(step, 0);
+              return;
+            }
+          }
+
+          // Budget exceeded or exhausted: run fast weighted fallback
+          const fallbackMoves = runWeightedFallback(startTubes);
+          if (fallbackMoves !== null) {
+            finish({ moves: fallbackMoves, isExact: false });
+          } else {
+            finish(null);
+          }
+        }
+
+        setTimeout(step, 20);
+      }
+
+      /**
+       * Fast weighted A* hint solver: returns the first move { from, to } of a valid solution,
+       * or null if no solution is found within maxNodes.
+       */
+      function findHintMove(startTubes, maxNodes = 12000) {
+        if (isBoardSolved(startTubes)) return null;
+        const weight = 1.8;
+        const open = new MinHeap();
+        const bestG = new Map();
+        const startKey = encodeCanonical(startTubes);
+        const startH = admissibleHeuristic(startTubes);
+
+        bestG.set(startKey, 0);
+        open.push({ state: cloneTubes(startTubes), g: 0, h: startH, f: startH * weight, firstMove: null });
+
+        let expanded = 0;
+        while (open.size > 0 && expanded < maxNodes) {
+          const cur = open.pop();
+          const curKey = encodeCanonical(cur.state);
+          if (cur.g > bestG.get(curKey)) continue;
+          if (isBoardSolved(cur.state)) return cur.firstMove;
+
+          expanded++;
+          const ts = cur.state;
+
+          for (let i = 0; i < ts.length; i++) {
+            const src = ts[i];
+            if (src.length === 0 || isTubeSolved(src)) continue;
+            const srcTopCount = countTopContiguous(src);
+            const srcIsMono = srcTopCount === src.length;
+            let usedEmptyDst = false;
+
+            for (let j = 0; j < ts.length; j++) {
+              if (i === j) continue;
+              const dst = ts[j];
+              if (!canPour(src, dst)) continue;
+
+              if (dst.length === 0) {
+                if (srcIsMono || usedEmptyDst) continue;
+                usedEmptyDst = true;
+              }
+
+              const pourCount = Math.min(srcTopCount, CAPACITY - dst.length);
+              const next = cloneTubes(ts);
+              for (let k = 0; k < pourCount; k++) next[j].push(next[i].pop());
+
+              const nextG = cur.g + 1;
+              const nextKey = encodeCanonical(next);
+              const prevG = bestG.get(nextKey);
+              if (prevG === undefined || nextG < prevG) {
+                bestG.set(nextKey, nextG);
+                const h = admissibleHeuristic(next);
+                open.push({
+                  state: next,
+                  g: nextG,
+                  h,
+                  f: nextG + h * weight,
+                  firstMove: cur.firstMove || { from: i, to: j }
+                });
+              }
+            }
+          }
+        }
+        return null;
+      }
+
+      /* =========================================================================
+         5. DETERMINISTIC SEEDED LEVEL GENERATION
+         ========================================================================= */
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return function () {
+          a |= 0;
+          a = (a + 0x6D2B79F5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      function getColourCountForLevel(level, mode) {
+        if (mode === 'easy') return 4;
+        if (mode === 'medium') return 7;
+        if (mode === 'hard') return 10;
+        if (level === 1) return 3;
+        if (level === 2) return 4;
+        if (level <= 4) return 5;
+        if (level <= 6) return 6;
+        if (level <= 9) return 7;
+        if (level <= 12) return 8;
+        if (level <= 16) return 9;
+        if (level <= 22) return 10;
+        if (level <= 30) return 11;
+        return 12;
+      }
+
+      /**
+       * Determines whether a level uses Mystery Mode (veiled lower layers).
+       * Progressive levels 1-2 are always standard warmups; Level 3 and ~30% of
+       * subsequent progressive levels are deterministically Mystery levels.
+       * Quick-play presets have a 35% random chance per board.
+       */
+      function isMysteryLevel(level, mode) {
+        if (mode === 'progressive') {
+          if (level <= 2) return false;
+          if (level === 3) return true;
+          return mulberry32((level * 1597334677) >>> 0)() < 0.30;
+        }
+        return Math.random() < 0.35;
+      }
+
+      function computeInitialRevealed(tubes, isMystery) {
+        if (!isMystery) return tubes.map(() => 0);
+        return tubes.map((tube) => {
+          if (tube.length === 0) return 0;
+          return tube.length - countTopContiguous(tube);
+        });
+      }
+
+      function updateRevealedAfterPour(fromIdx, toIdx, prevDstLen) {
+        if (!state.isMystery) return;
+        if (prevDstLen === 0) {
+          state.revealedFrom[toIdx] = 0;
+        }
+        const src = state.tubes[fromIdx];
+        if (src.length === 0) {
+          state.revealedFrom[fromIdx] = 0;
+        } else if (state.revealedFrom[fromIdx] >= src.length) {
+          state.revealedFrom[fromIdx] = src.length - countTopContiguous(src);
+        }
+      }
+
+      function generateLevel(numColours, seed = null) {
+        const emptyTubes = 2;
+        const rng = seed !== null ? mulberry32(seed) : Math.random;
+        for (let attempt = 0; attempt < 30; attempt++) {
+          const pool = [];
+          for (let c = 0; c < numColours; c++) {
+            for (let k = 0; k < CAPACITY; k++) pool.push(c);
+          }
+          for (let i = pool.length - 1; i > 0; i--) {
+            const j = Math.floor(rng() * (i + 1));
+            [pool[i], pool[j]] = [pool[j], pool[i]];
+          }
+
+          const tubes = [];
+          let hasPreSolved = false;
+          for (let i = 0; i < numColours; i++) {
+            const tube = pool.slice(i * CAPACITY, (i + 1) * CAPACITY);
+            if (isTubeSolved(tube)) hasPreSolved = true;
+            tubes.push(tube);
+          }
+          if (hasPreSolved) continue;
+
+          for (let e = 0; e < emptyTubes; e++) tubes.push([]);
+
+          if (findHintMove(tubes, 2600) !== null) {
+            return tubes;
+          }
+        }
+
+        // Guaranteed solvable fallback
+        const fallback = [];
+        for (let c = 0; c < numColours; c++) {
+          fallback.push([c, (c + 1) % numColours, c, (c + 1) % numColours]);
+        }
+        fallback.push([], []);
+        return fallback;
+      }
+
+      function startLevel(levelNum, mode = state.mode, options = {}) {
+        const { skipSave = false } = options;
+        cancelAllPours();
+        state.mode = mode;
+        if (mode === 'progressive') {
+          state.level = Math.max(1, levelNum);
+          if (state.level > state.highestUnlocked) state.highestUnlocked = state.level;
+        }
+        const numColours = getColourCountForLevel(state.level, state.mode);
+        const seed = mode === 'progressive' ? (state.level * 2654435761) >>> 0 : null;
+        const tubes = generateLevel(numColours, seed);
+
+        state.isMystery = isMysteryLevel(state.level, state.mode);
+        state.tubes = tubes;
+        state.initialTubes = cloneTubes(tubes);
+        state.revealedFrom = computeInitialRevealed(tubes, state.isMystery);
+        state.initialRevealedFrom = state.revealedFrom.slice();
+        state.history = [];
+        state.moves = 0;
+        state.selectedIdx = null;
+        state.hintPair = null;
+        state.deadEndReason = null;
+
+        hideWinModal();
+        if (!skipSave) saveProgress();
+        updateHeaderUI();
+        updateDeadEndBanner();
+        renderBoard();
+
+        if (state.isMystery) {
+          showToast('Mystery Level — lower layers reveal as you pour.', 2400);
+        }
+
+        // Compute optimal moves asynchronously in the background
+        startOptimalSolverAsync(state.initialTubes);
+      }
+
+      /* =========================================================================
+         6. DOM REFERENCES, UI UPDATES & BOARD RENDERING
+         ========================================================================= */
+      const boardEl = document.getElementById('board');
+      const pourSvg = document.getElementById('pour-svg');
+      const modeLabelEl = document.getElementById('mode-label');
+      const levelDisplayEl = document.getElementById('level-display');
+      const movesDisplayEl = document.getElementById('moves-display');
+      const mysteryBadgeEl = document.getElementById('mystery-badge');
+      const deadEndBannerEl = document.getElementById('dead-end-banner');
+      const deadEndTextEl = document.getElementById('dead-end-text');
+      const btnDeadEndUndo = document.getElementById('btn-deadend-undo');
+      const btnDeadEndRestart = document.getElementById('btn-deadend-restart');
+      const toastEl = document.getElementById('toast');
+
+      const btnPrevLevel = document.getElementById('btn-prev-level');
+      const btnNextLevel = document.getElementById('btn-next-level');
+      const btnLevelPicker = document.getElementById('btn-level-picker');
+      const btnUndo = document.getElementById('btn-undo');
+      const btnRestart = document.getElementById('btn-restart');
+      const btnHint = document.getElementById('btn-hint');
+      const btnSymbols = document.getElementById('btn-symbols');
+      const btnSound = document.getElementById('btn-sound');
+      const iconSoundOn = document.getElementById('icon-sound-on');
+      const iconSoundOff = document.getElementById('icon-sound-off');
+
+      const winModal = document.getElementById('win-modal');
+      const winSubtitle = document.getElementById('win-subtitle');
+      const btnWinReplay = document.getElementById('btn-win-replay');
+      const btnWinNext = document.getElementById('btn-win-next');
+
+      const pickerModal = document.getElementById('picker-modal');
+      const btnClosePicker = document.getElementById('btn-close-picker');
+      const levelGridEl = document.getElementById('level-grid');
+      const unlockedInfoEl = document.getElementById('unlocked-info');
+      const jumpLevelForm = document.getElementById('jump-level-form');
+      const jumpLevelInput = document.getElementById('jump-level-input');
+      const syncStatusEl = document.getElementById('sync-status');
+
+      let toastTimer = null;
+      function showToast(message, duration = 2000) {
+        toastEl.textContent = message;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toastEl.classList.remove('show');
+        }, duration);
+      }
+
+      function updateDeadEndBanner() {
+        if (!state.deadEndReason || isBoardSolved(state.tubes)) {
+          deadEndBannerEl.classList.remove('show');
+          return;
+        }
+        deadEndTextEl.textContent = state.deadEndReason === 'no_moves'
+          ? 'No moves left — a pour decision.'
+          : 'Dead end — even magic can’t fix this.';
+        btnDeadEndUndo.disabled = state.history.length === 0;
+        deadEndBannerEl.classList.add('show');
+      }
+
+      function checkAndDisplayDeadEnd() {
+        if (state.activePours.size > 0) return;
+        state.deadEndReason = detectDeadEnd(state.tubes);
+        updateDeadEndBanner();
+      }
+
+      function updateHeaderUI() {
+        if (state.mode === 'progressive') {
+          modeLabelEl.textContent = 'Level';
+          levelDisplayEl.textContent = state.level;
+          btnPrevLevel.disabled = state.level <= 1;
+          btnNextLevel.disabled = state.level >= state.highestUnlocked;
+        } else {
+          modeLabelEl.textContent = state.mode.charAt(0).toUpperCase() + state.mode.slice(1);
+          levelDisplayEl.textContent = '∞';
+          btnPrevLevel.disabled = true;
+          btnNextLevel.disabled = false;
+        }
+        movesDisplayEl.textContent = state.moves;
+        btnUndo.disabled = state.history.length === 0;
+        mysteryBadgeEl.classList.toggle('hidden', !state.isMystery);
+
+        document.body.classList.toggle('symbols-on', state.symbolsOn);
+        btnSymbols.classList.toggle('active-toggle', state.symbolsOn);
+
+        sound.enabled = state.soundOn;
+        btnSound.classList.toggle('active-toggle', state.soundOn);
+        iconSoundOn.classList.toggle('hidden', !state.soundOn);
+        iconSoundOff.classList.toggle('hidden', state.soundOn);
+      }
+
+      function getRowSplit(total) {
+        if (total <= 6) return [total];
+        const top = Math.ceil(total / 2);
+        return [top, total - top];
+      }
+
+      function createLiquidLayerEl(colourId, hasBorderBottom, isVeiled = false) {
+        const layer = document.createElement('div');
+        layer.className = 'liquid-layer'
+          + (hasBorderBottom ? ' has-border-bottom' : '')
+          + (isVeiled ? ' veiled' : '');
+
+        if (isVeiled) {
+          const q = document.createElement('span');
+          q.className = 'veiled-symbol';
+          q.textContent = '?';
+          layer.appendChild(q);
+        } else {
+          const col = PALETTE[colourId] || PALETTE[0];
+          layer.style.backgroundColor = col.hex;
+          const sym = document.createElement('span');
+          sym.className = 'layer-symbol';
+          sym.textContent = col.symbol;
+          layer.appendChild(sym);
+        }
+        return layer;
+      }
+
+      function populateTubeGlass(glassEl, tubeData, revealFromIdx = 0) {
+        glassEl.innerHTML = '';
+        for (let i = 0; i < tubeData.length; i++) {
+          const isVeiled = state.isMystery && i < revealFromIdx;
+          const prevVeiled = state.isMystery && (i - 1) < revealFromIdx;
+          const hasBorderBottom = i > 0 && (isVeiled || prevVeiled || tubeData[i] !== tubeData[i - 1]);
+          glassEl.appendChild(createLiquidLayerEl(tubeData[i], hasBorderBottom, isVeiled));
+        }
+      }
+
+      function renderBoard() {
+        boardEl.innerHTML = '';
+        const rowCounts = getRowSplit(state.tubes.length);
+        let tubeIdx = 0;
+
+        rowCounts.forEach((count) => {
+          const row = document.createElement('div');
+          row.className = 'flex items-end justify-center flex-wrap';
+
+          for (let r = 0; r < count; r++) {
+            const idx = tubeIdx++;
+            const tubeData = state.tubes[idx];
+            const solved = isTubeSolved(tubeData);
+
+            const slot = document.createElement('div');
+            slot.className = 'tube-slot';
+            slot.dataset.index = idx;
+            slot.setAttribute('role', 'button');
+            slot.setAttribute('tabindex', '0');
+            slot.setAttribute('aria-label', `Test tube ${idx + 1}`);
+
+            if (solved) slot.classList.add('solved');
+            if (state.selectedIdx === idx) slot.classList.add('selected');
+
+            if (state.hintPair) {
+              if (state.hintPair.from === idx) {
+                slot.classList.add('hint-source');
+                const badge = document.createElement('div');
+                badge.className = 'hint-badge bg-sky-500 text-slate-950';
+                badge.textContent = 'Pour';
+                slot.appendChild(badge);
+              } else if (state.hintPair.to === idx) {
+                slot.classList.add('hint-target');
+                const badge = document.createElement('div');
+                badge.className = 'hint-badge bg-emerald-400 text-slate-950';
+                badge.textContent = 'Here';
+                slot.appendChild(badge);
+              }
+            }
+
+            const cork = document.createElement('div');
+            cork.className = 'tube-cork';
+            slot.appendChild(cork);
+
+            const rim = document.createElement('div');
+            rim.className = 'tube-rim';
+            slot.appendChild(rim);
+
+            const glass = document.createElement('div');
+            glass.className = 'tube-glass';
+            populateTubeGlass(glass, tubeData, state.revealedFrom[idx] || 0);
+            slot.appendChild(glass);
+
+            slot.addEventListener('click', () => handleTubeClick(idx));
+            slot.addEventListener('keydown', (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                handleTubeClick(idx);
+              }
+            });
+
+            row.appendChild(slot);
+          }
+          boardEl.appendChild(row);
+        });
+      }
+
+      function getSlotEl(idx) {
+        return boardEl.querySelector(`.tube-slot[data-index="${idx}"]`);
+      }
+
+      function updateTubeClassesOnly() {
+        const slots = boardEl.querySelectorAll('.tube-slot');
+        slots.forEach((slot) => {
+          const idx = Number(slot.dataset.index);
+          slot.classList.toggle('selected', state.selectedIdx === idx);
+          slot.classList.toggle('solved', isTubeSolved(state.tubes[idx]));
+
+          slot.classList.remove('hint-source', 'hint-target');
+          const oldBadge = slot.querySelector('.hint-badge');
+          if (oldBadge) oldBadge.remove();
+
+          if (state.hintPair) {
+            if (state.hintPair.from === idx) {
+              slot.classList.add('hint-source');
+              const badge = document.createElement('div');
+              badge.className = 'hint-badge bg-sky-500 text-slate-950';
+              badge.textContent = 'Pour';
+              slot.appendChild(badge);
+            } else if (state.hintPair.to === idx) {
+              slot.classList.add('hint-target');
+              const badge = document.createElement('div');
+              badge.className = 'hint-badge bg-emerald-400 text-slate-950';
+              badge.textContent = 'Here';
+              slot.appendChild(badge);
+            }
+          }
+        });
+      }
+
+      function flashInvalid(idx) {
+        const slot = getSlotEl(idx);
+        if (!slot) return;
+        slot.classList.add('invalid-flash');
+        setTimeout(() => slot.classList.remove('invalid-flash'), 240);
+      }
+
+      /* =========================================================================
+         7. CONCURRENT SMOOTH POUR ANIMATION & INTERACTION
+         ========================================================================= */
+      function easeOutCubic(t) {
+        return 1 - Math.pow(1 - t, 3);
+      }
+
+      function easeInOutQuad(t) {
+        return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      }
+
+      function cancelAllPours() {
+        state.activePours.forEach((job) => {
+          job.cancelled = true;
+          if (job.rafId) cancelAnimationFrame(job.rafId);
+          if (job.streamPath && job.streamPath.parentNode) {
+            job.streamPath.parentNode.removeChild(job.streamPath);
+          }
+        });
+        state.activePours.clear();
+        state.busyTubes.clear();
+        pourSvg.innerHTML = '';
+      }
+
+      function handleTubeClick(idx) {
+        if (state.busyTubes.has(idx)) return;
+        if (winModal.classList.contains('open')) return;
+
+        // Clear hint highlight on any interaction
+        if (state.hintPair) {
+          state.hintPair = null;
+          updateTubeClassesOnly();
+        }
+
+        const clickedTube = state.tubes[idx];
+
+        // No tube currently selected
+        if (state.selectedIdx === null) {
+          if (clickedTube.length === 0 || isTubeSolved(clickedTube)) return;
+          state.selectedIdx = idx;
+          sound.playSelect();
+          updateTubeClassesOnly();
+          return;
+        }
+
+        // Clicking the same tube deselects it
+        if (state.selectedIdx === idx) {
+          state.selectedIdx = null;
+          updateTubeClassesOnly();
+          return;
+        }
+
+        const fromIdx = state.selectedIdx;
+        const srcTube = state.tubes[fromIdx];
+
+        // If valid pour, execute concurrently
+        if (canPour(srcTube, clickedTube)) {
+          state.selectedIdx = null;
+          updateTubeClassesOnly();
+          executePour(fromIdx, idx);
+        } else {
+          // Switch selection smoothly if clicked tube has liquid and isn't solved
+          if (clickedTube.length > 0 && !isTubeSolved(clickedTube)) {
+            state.selectedIdx = idx;
+            sound.playSelect();
+            updateTubeClassesOnly();
+          } else {
+            sound.playInvalid();
+            flashInvalid(idx);
+            state.selectedIdx = null;
+            updateTubeClassesOnly();
+          }
+        }
+      }
+
+      function executePour(fromIdx, toIdx) {
+        const srcTube = state.tubes[fromIdx];
+        const dstTube = state.tubes[toIdx];
+        if (!canPour(srcTube, dstTube)) return;
+
+        const srcSlot = getSlotEl(fromIdx);
+        const dstSlot = getSlotEl(toIdx);
+        if (!srcSlot || !dstSlot) return;
+
+        const srcGlass = srcSlot.querySelector('.tube-glass');
+        const dstGlass = dstSlot.querySelector('.tube-glass');
+
+        // Snapshot pre-pour state for Undo & animation geometry
+        state.history.push({
+          tubes: cloneTubes(state.tubes),
+          revealedFrom: state.revealedFrom.slice()
+        });
+        state.deadEndReason = null;
+        updateDeadEndBanner();
+
+        const colourId = srcTube[srcTube.length - 1];
+        const colourHex = (PALETTE[colourId] || PALETTE[0]).hex;
+        const availableTop = countTopContiguous(srcTube);
+        const space = CAPACITY - dstTube.length;
+        const pourCount = Math.min(availableTop, space);
+
+        const prevSrcLen = srcTube.length;
+        const prevDstLen = dstTube.length;
+
+        // Commit logical move immediately so concurrent pours & Undo stay 100% consistent
+        for (let k = 0; k < pourCount; k++) {
+          dstTube.push(srcTube.pop());
+        }
+        updateRevealedAfterPour(fromIdx, toIdx, prevDstLen);
+        state.moves++;
+        updateHeaderUI();
+
+        // Mark both tubes busy during the active transfer
+        state.busyTubes.add(fromIdx);
+        state.busyTubes.add(toIdx);
+
+        // Measure current bounding boxes in viewport coordinates
+        const srcRect = srcSlot.getBoundingClientRect();
+        const dstRect = dstSlot.getBoundingClientRect();
+        const layerH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--layer-h')) || 38;
+
+        // Determine pour direction (pour from left if src is left of dst, else from right)
+        const pourToRight = (srcRect.left + srcRect.width / 2) <= (dstRect.left + dstRect.width / 2);
+        const tiltSign = pourToRight ? 1 : -1;
+        const maxTiltDeg = (66 + (CAPACITY - (prevSrcLen - pourCount)) * 4) * tiltSign;
+
+        // Pivot around the pouring lip (top-right or top-left corner of source tube)
+        const originX = pourToRight ? '100%' : '0%';
+        srcSlot.style.transformOrigin = `${originX} 0%`;
+
+        // Calculate target lip position just above destination tube's center rim
+        const currentLipX = pourToRight ? srcRect.right : srcRect.left;
+        const currentLipY = srcRect.top;
+        const targetLipX = dstRect.left + dstRect.width / 2 - (tiltSign * 5);
+        const targetLipY = dstRect.top - 14;
+
+        const dx = targetLipX - currentLipX;
+        const dy = targetLipY - currentLipY;
+
+        // Create dedicated SVG stream path for this concurrent pour
+        const streamPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        streamPath.setAttribute('fill', colourHex);
+        streamPath.setAttribute('opacity', '0');
+        pourSvg.appendChild(streamPath);
+
+        // Prepare source draining layers and destination rising layers
+        const srcLayers = Array.from(srcGlass.children);
+        const drainingLayers = srcLayers.slice(prevSrcLen - pourCount, prevSrcLen);
+
+        const risingLayers = [];
+        for (let k = 0; k < pourCount; k++) {
+          const layerIdx = prevDstLen + k;
+          const prevVeiled = state.isMystery && (layerIdx - 1) < (state.revealedFrom[toIdx] || 0);
+          const hasBorderBottom = layerIdx > 0 && (prevVeiled || dstTube[layerIdx - 1] !== colourId);
+          const el = createLiquidLayerEl(colourId, hasBorderBottom, false);
+          el.style.height = '0px';
+          dstGlass.appendChild(el);
+          risingLayers.push(el);
+        }
+
+        // Calm, deliberate timings (slightly slower for comfortable viewing)
+        const LIFT_MS = 230;
+        const POUR_MS = 380 + (pourCount - 1) * 95;
+        const RETURN_MS = 250;
+        const TOTAL_MS = LIFT_MS + POUR_MS + RETURN_MS;
+
+        const startTime = performance.now();
+        srcSlot.classList.add('pouring');
+        let soundPlayed = false;
+        let dstReleased = false;
+
+        const job = {
+          fromIdx,
+          toIdx,
+          cancelled: false,
+          rafId: null,
+          streamPath
+        };
+        state.activePours.add(job);
+
+        function updateStream(p, fillLevelPx) {
+          const streamTopX = targetLipX + tiltSign * 3;
+          const streamTopY = targetLipY + 2;
+          const dstInnerBottom = dstRect.bottom - 4;
+          const streamBottomY = Math.max(streamTopY + 8, dstInnerBottom - fillLevelPx);
+
+          // Tapered stream width fades smoothly in & out at start/end of pour
+          let widthFactor = 1;
+          if (p < 0.14) widthFactor = p / 0.14;
+          else if (p > 0.86) widthFactor = (1 - p) / 0.14;
+
+          const topHalfW = 3.4 * widthFactor;
+          const botHalfW = 2.0 * widthFactor;
+
+          if (widthFactor <= 0.02) {
+            streamPath.setAttribute('opacity', '0');
+            return;
+          }
+
+          const d = [
+            `M ${streamTopX - topHalfW} ${streamTopY}`,
+            `L ${streamTopX + topHalfW} ${streamTopY}`,
+            `L ${streamTopX + botHalfW} ${streamBottomY}`,
+            `L ${streamTopX - botHalfW} ${streamBottomY}`,
+            'Z'
+          ].join(' ');
+          streamPath.setAttribute('d', d);
+          streamPath.setAttribute('opacity', '0.96');
+        }
+
+        function animate(now) {
+          if (job.cancelled) return;
+          const elapsed = now - startTime;
+
+          if (elapsed < LIFT_MS) {
+            // Phase 1: Smooth lift & glide to pouring lip
+            const t = easeOutCubic(elapsed / LIFT_MS);
+            const curX = dx * t;
+            const curY = dy * t - Math.sin(t * Math.PI) * 14;
+            const curDeg = maxTiltDeg * 0.45 * t;
+            srcSlot.style.transform = `translate3d(${curX}px, ${curY}px, 0) rotate(${curDeg}deg)`;
+            streamPath.setAttribute('opacity', '0');
+          } else if (elapsed < LIFT_MS + POUR_MS) {
+            // Phase 2: Tilt, stream, and synchronized drain + fill
+            if (!soundPlayed) {
+              soundPlayed = true;
+              sound.playPour(pourCount);
+            }
+            const p = (elapsed - LIFT_MS) / POUR_MS;
+            const tiltT = easeInOutQuad(Math.min(1, p * 1.15));
+            const curDeg = maxTiltDeg * (0.45 + 0.55 * tiltT);
+            srcSlot.style.transform = `translate3d(${dx}px, ${dy}px, 0) rotate(${curDeg}deg)`;
+
+            // Drain source layers from top down
+            const totalDrainPx = pourCount * layerH;
+            let remainingDrain = totalDrainPx * p;
+            for (let i = drainingLayers.length - 1; i >= 0; i--) {
+              const take = Math.min(layerH, Math.max(0, remainingDrain));
+              drainingLayers[i].style.height = `${Math.max(0, layerH - take)}px`;
+              remainingDrain -= take;
+            }
+
+            // Fill destination layers from bottom up
+            let remainingFill = totalDrainPx * p;
+            for (let i = 0; i < risingLayers.length; i++) {
+              const give = Math.min(layerH, Math.max(0, remainingFill));
+              risingLayers[i].style.height = `${give}px`;
+              remainingFill -= give;
+            }
+
+            const currentDstLiquidH = prevDstLen * layerH + totalDrainPx * p;
+            updateStream(p, currentDstLiquidH);
+          } else if (elapsed < TOTAL_MS) {
+            // Phase 3: Pour complete — release destination tube immediately for fast chaining
+            streamPath.setAttribute('opacity', '0');
+
+            if (!dstReleased) {
+              dstReleased = true;
+              populateTubeGlass(dstGlass, state.tubes[toIdx], state.revealedFrom[toIdx] || 0);
+              populateTubeGlass(srcGlass, state.tubes[fromIdx], state.revealedFrom[fromIdx] || 0);
+              state.busyTubes.delete(toIdx);
+              if (isTubeSolved(state.tubes[toIdx])) {
+                dstSlot.classList.add('solved');
+                sound.playTubeComplete();
+              }
+            }
+
+            const r = easeOutCubic((elapsed - LIFT_MS - POUR_MS) / RETURN_MS);
+            const curX = dx * (1 - r);
+            const curY = dy * (1 - r);
+            const curDeg = maxTiltDeg * (1 - r);
+            srcSlot.style.transform = `translate3d(${curX}px, ${curY}px, 0) rotate(${curDeg}deg)`;
+          } else {
+            // Animation complete: clean up source tube & SVG stream
+            srcSlot.classList.remove('pouring');
+            srcSlot.style.transform = '';
+            srcSlot.style.transformOrigin = '';
+            if (streamPath.parentNode) streamPath.parentNode.removeChild(streamPath);
+
+            if (!dstReleased) {
+              populateTubeGlass(dstGlass, state.tubes[toIdx], state.revealedFrom[toIdx] || 0);
+              populateTubeGlass(srcGlass, state.tubes[fromIdx], state.revealedFrom[fromIdx] || 0);
+              state.busyTubes.delete(toIdx);
+              if (isTubeSolved(state.tubes[toIdx])) {
+                dstSlot.classList.add('solved');
+                sound.playTubeComplete();
+              }
+            }
+
+            state.busyTubes.delete(fromIdx);
+            state.activePours.delete(job);
+            updateTubeClassesOnly();
+
+            if (isBoardSolved(state.tubes) && state.activePours.size === 0) {
+              handleLevelWin();
+            } else {
+              checkAndDisplayDeadEnd();
+            }
+            return;
+          }
+
+          job.rafId = requestAnimationFrame(animate);
+        }
+
+        job.rafId = requestAnimationFrame(animate);
+      }
+
+      /* =========================================================================
+         8. LEVEL ACTIONS (UNDO, RESTART, HINT, WIN MODAL)
+         ========================================================================= */
+      function undoMove() {
+        if (state.history.length === 0) return;
+        cancelAllPours();
+        const prev = state.history.pop();
+        state.tubes = prev.tubes;
+        state.revealedFrom = prev.revealedFrom;
+        state.moves = Math.max(0, state.moves - 1);
+        state.selectedIdx = null;
+        state.hintPair = null;
+        state.deadEndReason = null;
+        updateHeaderUI();
+        updateDeadEndBanner();
+        renderBoard();
+        checkAndDisplayDeadEnd();
+      }
+
+      function restartLevel() {
+        cancelAllPours();
+        state.tubes = cloneTubes(state.initialTubes);
+        state.revealedFrom = state.initialRevealedFrom.slice();
+        state.history = [];
+        state.moves = 0;
+        state.selectedIdx = null;
+        state.hintPair = null;
+        state.deadEndReason = null;
+        hideWinModal();
+        updateHeaderUI();
+        updateDeadEndBanner();
+        renderBoard();
+        showToast('Level restarted', 1400);
+      }
+
+      function requestHint() {
+        if (state.activePours.size > 0 || isBoardSolved(state.tubes)) return;
+        const move = findHintMove(state.tubes, 14000);
+        if (move) {
+          state.selectedIdx = null;
+          state.hintPair = move;
+          updateTubeClassesOnly();
+          showToast('Hint highlighted', 1800);
+        } else {
+          showToast('No solution found from here — try Undo or Restart.', 2400);
+        }
+      }
+
+      function updateWinModalCopy() {
+        const m = state.moves;
+        const moveWord = m === 1 ? 'move' : 'moves';
+        const opt = state.optimalResult;
+
+        if (!opt) {
+          winSubtitle.textContent = `Sorted cleanly in ${m} ${moveWord}.`;
+          btnWinReplay.textContent = 'Replay';
+          return;
+        }
+
+        if (m <= opt.moves) {
+          winSubtitle.textContent = opt.isExact
+            ? `Flawless — solved in ${m} ${moveWord}, matching the ${opt.moves}-move optimum.`
+            : `Brilliant — solved in ${m} ${moveWord}, beating our ${opt.moves}-move benchmark.`;
+          btnWinReplay.textContent = 'Replay';
+        } else {
+          const diff = m - opt.moves;
+          const label = opt.isExact ? `${opt.moves}-move optimum` : `${opt.moves}-move benchmark`;
+          if (diff === 1) {
+            winSubtitle.textContent = `Solved in ${m} ${moveWord} — just 1 move shy of the ${label}.`;
+          } else {
+            winSubtitle.textContent = `Solved in ${m} ${moveWord}. The ${label} is ${diff} moves shorter.`;
+          }
+          btnWinReplay.textContent = 'Replay to beat optimum';
+        }
+      }
+
+      function showWinModal() {
+        updateWinModalCopy();
+        winModal.classList.add('open');
+      }
+
+      function hideWinModal() {
+        victoryCelebration.stop();
+        winModal.classList.remove('open');
+      }
+
+      function handleLevelWin() {
+        state.deadEndReason = null;
+        updateDeadEndBanner();
+        if (state.mode === 'progressive' && state.level + 1 > state.highestUnlocked) {
+          state.highestUnlocked = state.level + 1;
+          saveProgress();
+        }
+        updateHeaderUI();
+
+        // Launch the Alchemist's Cauldron + Full Witch celebration, then fade in the modal
+        victoryCelebration.play(() => {
+          sound.playWin();
+          showWinModal();
+        });
+      }
+
+      /* =========================================================================
+         9. END-OF-LEVEL ALCHEMIST'S CAULDRON & FULL WITCH VICTORY CELEBRATION
+         ========================================================================= */
+      class VictoryCelebration {
+        constructor(canvas) {
+          this.canvas = canvas;
+          this.ctx = canvas.getContext('2d');
+          this.rafId = null;
+          this.active = false;
+          this.skipHandler = null;
+        }
+
+        resize() {
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          const w = window.innerWidth;
+          const h = window.innerHeight;
+          this.canvas.width = Math.floor(w * dpr);
+          this.canvas.height = Math.floor(h * dpr);
+          this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        stop() {
+          this.active = false;
+          if (this.rafId) {
+            cancelAnimationFrame(this.rafId);
+            this.rafId = null;
+          }
+          if (this.skipHandler) {
+            window.removeEventListener('pointerdown', this.skipHandler);
+            this.skipHandler = null;
+          }
+          this.ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+        }
+
+        play(onModalReady) {
+          this.stop();
+          this.resize();
+          this.active = true;
+
+          const W = window.innerWidth;
+          const H = window.innerHeight;
+          const targetX = W / 2;
+          const cauldronY = Math.min(H - 86, H * 0.84);
+
+          // Gather solved tube positions and their solid colours
+          const sources = [];
+          const slots = boardEl.querySelectorAll('.tube-slot');
+          slots.forEach((slot) => {
+            const idx = Number(slot.dataset.index);
+            const tube = state.tubes[idx];
+            if (tube && tube.length > 0) {
+              const rect = slot.getBoundingClientRect();
+              const col = PALETTE[tube[0]] || PALETTE[0];
+              sources.push({
+                x: rect.left + rect.width / 2,
+                y: rect.top + 8,
+                hex: col.hex
+              });
+            }
+          });
+
+          if (sources.length === 0) {
+            if (onModalReady) onModalReady();
+            return;
+          }
+
+          // Timeline constants (ms)
+          const CAULDRON_IN = 320;
+          const DROP_STAGGER = Math.min(115, 760 / Math.max(1, sources.length));
+          const DROP_FLIGHT = 520;
+          const ALL_DROPS_END = CAULDRON_IN + (sources.length - 1) * DROP_STAGGER + DROP_FLIGHT;
+          const STIR_START = ALL_DROPS_END - 160;
+          const STIR_DURATION = 1050;
+          const STIR_END = STIR_START + STIR_DURATION;
+          const BLOOM_TIME = STIR_END - 60;
+          const MODAL_TIME = BLOOM_TIME + 560;
+          const TOTAL_END = MODAL_TIME + 4200;
+
+          // Build parabolic droplet arcs from each solved tube into the cauldron
+          const droplets = [];
+          sources.forEach((src, sIdx) => {
+            const baseDelay = CAULDRON_IN + sIdx * DROP_STAGGER;
+            for (let k = 0; k < 4; k++) {
+              droplets.push({
+                sx: src.x,
+                sy: src.y,
+                hex: src.hex,
+                delay: baseDelay + k * 42,
+                duration: DROP_FLIGHT,
+                soundPlayed: k > 0,
+                landed: false,
+                stepIndex: sIdx
+              });
+            }
+          });
+
+          const bubbles = [];
+          const orbs = [];
+          let brewColor = sources[0].hex;
+          let bloomed = false;
+          let modalOpened = false;
+          const startTime = performance.now();
+
+          // Allow clicking anywhere to skip straight to the modal if in a hurry
+          this.skipHandler = () => {
+            if (!modalOpened) {
+              modalOpened = true;
+              if (onModalReady) onModalReady();
+            }
+          };
+          setTimeout(() => {
+            if (this.active) window.addEventListener('pointerdown', this.skipHandler, { once: true });
+          }, 260);
+
+          const drawCauldron = (x, y, liquidHex, glowBoost, tMs) => {
+            const ctx = this.ctx;
+            ctx.save();
+            ctx.translate(x, y);
+
+            // Soft magical under-glow
+            const glowRadius = 56 + glowBoost * 26;
+            const grad = ctx.createRadialGradient(0, -14, 10, 0, -14, glowRadius);
+            grad.addColorStop(0, liquidHex + '66');
+            grad.addColorStop(1, liquidHex + '00');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(0, -14, glowRadius, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Cast-iron cauldron feet
+            ctx.fillStyle = '#1b202b';
+            ctx.beginPath();
+            ctx.ellipse(-24, 34, 8, 5, 0.2, 0, Math.PI * 2);
+            ctx.ellipse(24, 34, 8, 5, -0.2, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Cast-iron belly
+            ctx.fillStyle = '#242b38';
+            ctx.strokeStyle = '#475569';
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.moveTo(-36, -16);
+            ctx.bezierCurveTo(-52, 8, -38, 36, 0, 36);
+            ctx.bezierCurveTo(38, 36, 52, 8, 36, -16);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // Subtle metallic crescent highlight
+            ctx.strokeStyle = 'rgba(226, 232, 240, 0.14)';
+            ctx.lineWidth = 4;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.arc(-6, 8, 26, Math.PI * 0.72, Math.PI * 1.12);
+            ctx.stroke();
+
+            // Glowing potion surface inside rim
+            ctx.fillStyle = liquidHex;
+            ctx.beginPath();
+            ctx.ellipse(0, -16, 34, 10, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Gentle swirling highlight on potion surface
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.32)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            const swirlAng = (tMs * 0.004) % (Math.PI * 2);
+            ctx.ellipse(0, -16, 20, 5.2, 0, swirlAng, swirlAng + Math.PI * 1.15);
+            ctx.stroke();
+
+            // Rolled iron rim
+            ctx.strokeStyle = '#3b4558';
+            ctx.lineWidth = 5;
+            ctx.beginPath();
+            ctx.ellipse(0, -16, 37, 11, 0, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.restore();
+          };
+
+          const drawWitchAndLadle = (x, y, stirProgress) => {
+            // Shared timeline math & pose coordinates for the full alchemist witch
+            let enterExit = 1;
+            if (stirProgress < 0.16) {
+              enterExit = easeOutCubic(stirProgress / 0.16);
+            } else if (stirProgress > 0.84) {
+              enterExit = 1 - easeInOutQuad((stirProgress - 0.84) / 0.16);
+            }
+            const stirT = Math.max(0, Math.min(1, (stirProgress - 0.12) / 0.62));
+            const angle = stirT * Math.PI * 4;
+            const stirX = Math.cos(angle) * 18 * enterExit;
+            const stirY = Math.sin(angle) * 4 * enterExit;
+            const isCelebrating = stirProgress >= 0.72;
+            const wx = x + 44;
+            const wy = y - 50 + (1 - enterExit) * 44;
+            return { enterExit, angle, stirX, stirY, isCelebrating, wx, wy };
+          };
+
+          const drawWitchBody = (pose) => {
+            const ctx = this.ctx;
+            const { enterExit, angle, stirX, isCelebrating, wx, wy } = pose;
+
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, Math.min(1, enterExit));
+            ctx.translate(wx, wy);
+
+            // Flowing indigo witch cloak & shoulders
+            ctx.fillStyle = '#27245c';
+            ctx.strokeStyle = 'rgba(129, 140, 248, 0.35)';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(-26, 48);
+            ctx.quadraticCurveTo(-24, 10, -10, 4);
+            ctx.lineTo(14, 4);
+            ctx.quadraticCurveTo(28, 12, 30, 48);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // Collar trim & gold clasp
+            ctx.strokeStyle = '#6366f1';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(-11, 5);
+            ctx.lineTo(1, 16);
+            ctx.lineTo(13, 5);
+            ctx.stroke();
+            ctx.fillStyle = '#e6c23a';
+            ctx.beginPath();
+            ctx.arc(1, 16, 3.2, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Subtle head nod following the stir
+            const headTilt = -0.06 + Math.cos(angle) * 0.04;
+            ctx.save();
+            ctx.translate(2 + stirX * 0.18, -16 + Math.sin(angle) * 1.5);
+            ctx.rotate(headTilt);
+
+            // Flowing dark-violet hair behind head
+            ctx.fillStyle = '#3b2259';
+            ctx.beginPath();
+            ctx.ellipse(0, 4, 18, 20, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(-16, 4);
+            ctx.quadraticCurveTo(-20, 20, -10, 24);
+            ctx.lineTo(14, 24);
+            ctx.quadraticCurveTo(22, 18, 17, 2);
+            ctx.closePath();
+            ctx.fill();
+
+            // Face
+            ctx.fillStyle = '#f2d5c4';
+            ctx.beginPath();
+            ctx.ellipse(-1, 2, 13.5, 14.5, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Soft rosy cheeks
+            ctx.fillStyle = 'rgba(244, 114, 182, 0.28)';
+            ctx.beginPath();
+            ctx.ellipse(-8, 6, 3.2, 2, 0, 0, Math.PI * 2);
+            ctx.ellipse(6.5, 6, 3.2, 2, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Side hair bangs
+            ctx.fillStyle = '#3b2259';
+            ctx.beginPath();
+            ctx.moveTo(-14, -4);
+            ctx.quadraticCurveTo(-8, -14, 4, -10);
+            ctx.quadraticCurveTo(-5, -8, -11, 2);
+            ctx.closePath();
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(12, -4);
+            ctx.quadraticCurveTo(8, -13, 0, -10);
+            ctx.quadraticCurveTo(7, -7, 11, 2);
+            ctx.closePath();
+            ctx.fill();
+
+            // Happy eyes (delighted curved arcs during bloom, bright eyes while stirring)
+            ctx.strokeStyle = '#1e2430';
+            ctx.fillStyle = '#1e2430';
+            ctx.lineWidth = 2;
+            ctx.lineCap = 'round';
+            if (isCelebrating) {
+              ctx.beginPath();
+              ctx.arc(-6, 1.5, 2.8, Math.PI * 1.1, Math.PI * 1.9);
+              ctx.stroke();
+              ctx.beginPath();
+              ctx.arc(4.5, 1.5, 2.8, Math.PI * 1.1, Math.PI * 1.9);
+              ctx.stroke();
+            } else {
+              ctx.beginPath();
+              ctx.arc(-6, 1.2, 2.2, 0, Math.PI * 2);
+              ctx.arc(4.5, 1.2, 2.2, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.fillStyle = '#ffffff';
+              ctx.beginPath();
+              ctx.arc(-6.7, 0.4, 0.8, 0, Math.PI * 2);
+              ctx.arc(3.8, 0.4, 0.8, 0, Math.PI * 2);
+              ctx.fill();
+            }
+
+            // Warm pleased smile
+            ctx.strokeStyle = '#7c4a46';
+            ctx.lineWidth = 1.9;
+            ctx.beginPath();
+            ctx.arc(-0.8, isCelebrating ? 6.2 : 6.8, isCelebrating ? 4.4 : 3.6, 0.15 * Math.PI, 0.85 * Math.PI);
+            ctx.stroke();
+
+            // Pointed Witch's Hat resting naturally on her head
+            ctx.save();
+            ctx.translate(0, -12);
+            ctx.rotate(0.06);
+
+            // Brim
+            ctx.fillStyle = '#312e81';
+            ctx.strokeStyle = '#6366f1';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.ellipse(0, 2, 31, 7.5, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            // Pointed crown
+            ctx.fillStyle = '#3730a3';
+            ctx.beginPath();
+            ctx.moveTo(-17, 0);
+            ctx.quadraticCurveTo(-7, -22, 16, -36);
+            ctx.quadraticCurveTo(10, -14, 17, 0);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // Gold hatband & buckle
+            ctx.fillStyle = '#e6c23a';
+            ctx.fillRect(-15.5, -5.5, 31, 4.5);
+            ctx.fillStyle = '#fef08a';
+            ctx.fillRect(-4.5, -6.3, 9, 6);
+
+            ctx.restore();
+            ctx.restore();
+            ctx.restore();
+          };
+
+          const drawWitchStirringArm = (x, y, pose) => {
+            const ctx = this.ctx;
+            const { enterExit, stirX, stirY, wx, wy } = pose;
+
+            const bowlX = x + stirX;
+            const bowlY = y - 19 + stirY;
+            const handX = x + 15 + stirX * 0.65;
+            const handY = y - 50 + stirY * 0.5;
+            const shoulderX = wx - 11;
+            const shoulderY = wy + 12;
+
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, Math.min(1, enterExit));
+
+            // Wooden ladle dipping into the cauldron and extending through her hand
+            const dx = handX - bowlX;
+            const dy = handY - bowlY;
+            const tipX = handX + dx * 0.38;
+            const tipY = handY + dy * 0.38;
+            ctx.strokeStyle = '#b07d56';
+            ctx.lineWidth = 5;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(bowlX, bowlY + 4);
+            ctx.lineTo(tipX, tipY);
+            ctx.stroke();
+
+            // Indigo robe sleeve reaching smoothly from shoulder to hand
+            ctx.strokeStyle = '#27245c';
+            ctx.lineWidth = 11;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(shoulderX, shoulderY);
+            ctx.quadraticCurveTo((shoulderX + handX) * 0.5 + 4, (shoulderY + handY) * 0.5 + 10, handX, handY);
+            ctx.stroke();
+
+            // Subtle cuff accent
+            ctx.strokeStyle = '#6366f1';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(handX + 3, handY + 2, 4.5, -Math.PI * 0.4, Math.PI * 0.5);
+            ctx.stroke();
+
+            // Witch's hand gripping the ladle
+            ctx.fillStyle = '#f2d5c4';
+            ctx.beginPath();
+            ctx.arc(handX, handY, 5.2, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+          };
+
+          const spawnSolitaireOrbs = () => {
+            sound.playPotionBloom();
+            const count = Math.min(28, Math.max(16, sources.length * 4));
+            for (let i = 0; i < count; i++) {
+              const col = sources[i % sources.length].hex;
+              const spread = (i / (count - 1)) * 2 - 1; // -1 .. 1
+              const vx = spread * (4.2 + Math.random() * 2.4) + (Math.random() - 0.5) * 1.1;
+              const vy = -(9.5 + Math.random() * 5.2);
+              orbs.push({
+                x: targetX + (Math.random() - 0.5) * 26,
+                y: cauldronY - 22,
+                vx,
+                vy,
+                r: 7 + Math.random() * 5,
+                hex: col,
+                trail: [],
+                alpha: 1
+              });
+            }
+          };
+
+          const tick = (now) => {
+            if (!this.active) return;
+            const elapsed = now - startTime;
+            const ctx = this.ctx;
+
+            ctx.clearRect(0, 0, W, H);
+
+            // Smooth cauldron entrance from bottom edge
+            const enterT = easeOutCubic(Math.min(1, elapsed / CAULDRON_IN));
+            const curCauldronY = H + 70 + (cauldronY - (H + 70)) * enterT;
+
+            // Update & draw parabolic colour droplets arcing from tubes into cauldron
+            let glowBoost = 0;
+            for (let i = 0; i < droplets.length; i++) {
+              const d = droplets[i];
+              if (elapsed < d.delay) continue;
+              const p = (elapsed - d.delay) / d.duration;
+              if (p < 0) continue;
+
+              if (p <= 1) {
+                if (!d.soundPlayed) {
+                  d.soundPlayed = true;
+                  sound.playCauldronDrop(d.stepIndex);
+                }
+                const easeP = easeInOutQuad(p);
+                const x = d.sx + (targetX - d.sx) * easeP;
+                const arcPeak = Math.min(d.sy, curCauldronY) - 70;
+                const inv = 1 - easeP;
+                const y = inv * inv * d.sy + 2 * inv * easeP * arcPeak + easeP * easeP * (curCauldronY - 16);
+
+                ctx.fillStyle = d.hex;
+                ctx.beginPath();
+                ctx.arc(x, y, 5.5, 0, Math.PI * 2);
+                ctx.fill();
+              } else if (!d.landed) {
+                d.landed = true;
+                brewColor = d.hex;
+                bubbles.push({
+                  x: targetX + (Math.random() - 0.5) * 42,
+                  y: curCauldronY - 18,
+                  r: 3 + Math.random() * 3.5,
+                  vy: -(0.7 + Math.random() * 0.9),
+                  hex: d.hex,
+                  alpha: 0.9
+                });
+              }
+            }
+
+            // Trigger Solitaire-style potion fountain bloom
+            if (!bloomed && elapsed >= BLOOM_TIME) {
+              bloomed = true;
+              spawnSolitaireOrbs();
+            }
+
+            // Fade in the Level Complete modal smoothly once orbs are arching
+            if (!modalOpened && elapsed >= MODAL_TIME) {
+              modalOpened = true;
+              if (onModalReady) onModalReady();
+            }
+
+            if (elapsed >= STIR_START && elapsed <= STIR_END) {
+              glowBoost = Math.sin(((elapsed - STIR_START) / STIR_DURATION) * Math.PI);
+              if (Math.random() < 0.25) {
+                const randSrc = sources[Math.floor(Math.random() * sources.length)];
+                bubbles.push({
+                  x: targetX + (Math.random() - 0.5) * 46,
+                  y: curCauldronY - 18,
+                  r: 2.5 + Math.random() * 3.5,
+                  vy: -(0.8 + Math.random() * 1.1),
+                  hex: randSrc.hex,
+                  alpha: 0.85
+                });
+              }
+            }
+
+            // Compute witch pose if she is on screen (stirring through the bloom)
+            const WITCH_EXIT_END = STIR_END + 620;
+            let witchPose = null;
+            if (elapsed >= STIR_START && elapsed <= WITCH_EXIT_END) {
+              const witchProgress = Math.min(1, (elapsed - STIR_START) / (WITCH_EXIT_END - STIR_START));
+              witchPose = drawWitchAndLadle(targetX, curCauldronY, witchProgress);
+              // Draw witch's torso, head & hat behind the cauldron
+              drawWitchBody(witchPose);
+            }
+
+            // Draw the cauldron (gently fades down slightly after modal opens)
+            const cauldronFade = elapsed > MODAL_TIME + 400
+              ? Math.max(0.28, 1 - (elapsed - (MODAL_TIME + 400)) / 900)
+              : 1;
+            ctx.save();
+            ctx.globalAlpha = cauldronFade;
+            drawCauldron(targetX, curCauldronY, brewColor, glowBoost, elapsed);
+            ctx.restore();
+
+            // Draw rising cauldron bubbles
+            for (let i = bubbles.length - 1; i >= 0; i--) {
+              const b = bubbles[i];
+              b.y += b.vy;
+              b.alpha -= 0.014;
+              if (b.alpha <= 0) {
+                bubbles.splice(i, 1);
+                continue;
+              }
+              ctx.save();
+              ctx.globalAlpha = b.alpha;
+              ctx.fillStyle = b.hex;
+              ctx.beginPath();
+              ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
+            }
+
+            // Draw witch's stirring arm & ladle in front of the cauldron rim
+            if (witchPose) {
+              drawWitchStirringArm(targetX, curCauldronY, witchPose);
+            }
+
+            // Update & draw Solitaire-style bouncing potion orbs with trailing afterimages
+            const floorY = H - 14;
+            const globalFade = elapsed > TOTAL_END - 900
+              ? Math.max(0, (TOTAL_END - elapsed) / 900)
+              : 1;
+
+            for (let i = 0; i < orbs.length; i++) {
+              const o = orbs[i];
+              o.trail.push({ x: o.x, y: o.y });
+              if (o.trail.length > 10) o.trail.shift();
+
+              o.vy += 0.34; // Smooth gravity
+              o.x += o.vx;
+              o.y += o.vy;
+
+              if (o.y + o.r > floorY) {
+                o.y = floorY - o.r;
+                o.vy = -Math.abs(o.vy) * 0.74;
+                o.vx *= 0.96;
+              }
+
+              // Draw fading Solitaire trail
+              for (let t = 0; t < o.trail.length; t++) {
+                const pt = o.trail[t];
+                const frac = (t + 1) / o.trail.length;
+                ctx.save();
+                ctx.globalAlpha = frac * 0.28 * globalFade;
+                ctx.fillStyle = o.hex;
+                ctx.beginPath();
+                ctx.arc(pt.x, pt.y, o.r * (0.62 + 0.34 * frac), 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+              }
+
+              // Draw glossy orb
+              ctx.save();
+              ctx.globalAlpha = globalFade;
+              ctx.fillStyle = o.hex;
+              ctx.beginPath();
+              ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2);
+              ctx.fill();
+
+              // Crisp specular highlight dot
+              ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+              ctx.beginPath();
+              ctx.arc(o.x - o.r * 0.3, o.y - o.r * 0.3, o.r * 0.28, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
+            }
+
+            if (elapsed < TOTAL_END) {
+              this.rafId = requestAnimationFrame(tick);
+            } else {
+              this.stop();
+            }
+          };
+
+          this.rafId = requestAnimationFrame(tick);
+        }
+      }
+
+      const victoryCelebration = new VictoryCelebration(document.getElementById('victory-canvas'));
+      window.addEventListener('resize', () => {
+        if (victoryCelebration.active) victoryCelebration.resize();
+      });
+
+      /* =========================================================================
+         10. LEVEL PICKER MODAL
+         ========================================================================= */
+      function openPickerModal() {
+        unlockedInfoEl.textContent = `Unlocked: ${state.highestUnlocked}`;
+        syncStatusEl.textContent = syncStatusText;
+        jumpLevelInput.value = '';
+        levelGridEl.innerHTML = '';
+
+        const totalShown = Math.max(25, Math.ceil((state.highestUnlocked + 5) / 5) * 5);
+        for (let lvl = 1; lvl <= totalShown; lvl++) {
+          const btn = document.createElement('button');
+          const unlocked = lvl <= state.highestUnlocked;
+          const isCurrent = state.mode === 'progressive' && state.level === lvl;
+          const mystery = isMysteryLevel(lvl, 'progressive');
+
+          btn.className = 'relative py-2 rounded-xl text-xs font-bold transition ' + (
+            isCurrent
+              ? 'bg-sky-600 text-white border border-sky-400 cursor-pointer'
+              : unlocked
+                ? 'bg-[#141820] hover:bg-slate-700/70 text-slate-200 border border-white/10 cursor-pointer'
+                : 'bg-[#141820]/50 text-slate-600 border border-white/5 cursor-not-allowed'
+          );
+
+          btn.textContent = lvl;
+          if (mystery && unlocked) {
+            const qMark = document.createElement('span');
+            qMark.className = 'absolute top-0.5 right-1.5 text-[9px] font-extrabold text-violet-300';
+            qMark.textContent = '?';
+            qMark.title = 'Mystery Level';
+            btn.appendChild(qMark);
+          }
+
+          if (unlocked) {
+            btn.addEventListener('click', () => {
+              closePickerModal();
+              startLevel(lvl, 'progressive');
+            });
+          } else {
+            btn.disabled = true;
+          }
+
+          levelGridEl.appendChild(btn);
+        }
+
+        pickerModal.classList.add('open');
+      }
+
+      function closePickerModal() {
+        pickerModal.classList.remove('open');
+      }
+
+      /* =========================================================================
+         11. EVENT LISTENERS & INITIALIZATION
+         ========================================================================= */
+      btnPrevLevel.addEventListener('click', () => {
+        if (state.mode === 'progressive' && state.level > 1) {
+          startLevel(state.level - 1, 'progressive');
+        }
+      });
+
+      btnNextLevel.addEventListener('click', () => {
+        if (state.mode === 'progressive') {
+          if (state.level < state.highestUnlocked) {
+            startLevel(state.level + 1, 'progressive');
+          }
+        } else {
+          startLevel(state.level, state.mode);
+        }
+      });
+
+      btnLevelPicker.addEventListener('click', openPickerModal);
+      btnClosePicker.addEventListener('click', closePickerModal);
+      pickerModal.addEventListener('click', (e) => {
+        if (e.target === pickerModal) closePickerModal();
+      });
+
+      document.querySelectorAll('.diff-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const diff = btn.dataset.diff;
+          closePickerModal();
+          startLevel(state.level, diff);
+        });
+      });
+
+      jumpLevelForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const target = parseInt(jumpLevelInput.value, 10);
+        if (!Number.isFinite(target) || target < 1 || target > 999) {
+          showToast('Enter a level between 1 and 999.', 1800);
+          return;
+        }
+        if (target > state.highestUnlocked) {
+          state.highestUnlocked = target;
+        }
+        closePickerModal();
+        startLevel(target, 'progressive');
+      });
+
+      btnUndo.addEventListener('click', undoMove);
+      btnRestart.addEventListener('click', restartLevel);
+      btnHint.addEventListener('click', requestHint);
+      btnDeadEndUndo.addEventListener('click', undoMove);
+      btnDeadEndRestart.addEventListener('click', restartLevel);
+
+      btnSymbols.addEventListener('click', () => {
+        state.symbolsOn = !state.symbolsOn;
+        saveProgress();
+        updateHeaderUI();
+      });
+
+      btnSound.addEventListener('click', () => {
+        state.soundOn = !state.soundOn;
+        sound.enabled = state.soundOn;
+        if (state.soundOn) sound.playSelect();
+        saveProgress();
+        updateHeaderUI();
+      });
+
+      btnWinReplay.addEventListener('click', restartLevel);
+      btnWinNext.addEventListener('click', () => {
+        if (state.mode === 'progressive') {
+          startLevel(state.level + 1, 'progressive');
+        } else {
+          startLevel(state.level, state.mode);
+        }
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+        if (e.key === 'Escape') {
+          closePickerModal();
+          return;
+        }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+          e.preventDefault();
+          undoMove();
+        } else if (!e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'z') {
+          undoMove();
+        } else if (!e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'r') {
+          restartLevel();
+        }
+      });
+
+      // Boot sequence: load saved browser progress first without clobbering it
+      function init() {
+        loadProgress();
+        updateHeaderUI();
+        startLevel(state.level, 'progressive', { skipSave: true });
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>
