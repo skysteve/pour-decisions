@@ -2,8 +2,30 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Pour Decisions — A Calm Colour-Sorting Puzzle</title>
+  <meta name="description" content="A calm, ad-free colour-sorting test tube puzzle game." />
+  <meta name="theme-color" content="#141820" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Pour Decisions" />
+  <meta property="og:title" content="Pour Decisions — A Calm Colour-Sorting Puzzle" />
+  <meta property="og:description" content="A calm, ad-free colour-sorting test tube puzzle with smooth concurrent pouring, Mystery Mode, and an alchemist's cauldron finale." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://www.skysteve.com/pour-decisions/" />
+  <link id="favicon-link" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231E2430'/%3E%3Cpath d='M22 43h20v1a10 10 0 0 1-20 0z' fill='%233B6FD4'/%3E%3Crect x='22' y='34' width='20' height='9' fill='%2338A169'/%3E%3Crect x='22' y='25' width='20' height='9' fill='%23E6C23A'/%3E%3Crect x='22' y='16' width='20' height='9' fill='%23D9434E'/%3E%3Cpath d='M22 11v33a10 10 0 0 0 20 0V11' fill='none' stroke='%23E2E8F0' stroke-width='2.5'/%3E%3Crect x='19' y='9' width='26' height='4' rx='2' fill='%23E2E8F0'/%3E%3C/svg%3E" />
+  <link id="apple-touch-icon" rel="apple-touch-icon" sizes="180x180" href="" />
+  <link id="app-manifest" rel="manifest" href="" />
+  <style>
+    /* Respect iPhone notch and home-indicator safe areas in standalone home-screen mode */
+    body {
+      padding-top: env(safe-area-inset-top, 0px);
+      padding-right: env(safe-area-inset-right, 0px);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+      padding-left: env(safe-area-inset-left, 0px);
+    }
+  </style>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2783,6 +2805,157 @@
       }
 
       init();
+    })();
+  </script>
+  <script>
+    /* =========================================================================
+       SELF-CONTAINED PWA ICON & WEB APP MANIFEST GENERATOR
+       Generates crisp PNG icons (180x180 iOS, 192x192, 512x512, and maskable)
+       and attaches a complete Web App Manifest without needing extra files.
+       ========================================================================= */
+    (() => {
+      'use strict';
+
+      function renderAppIconPng(size, options = {}) {
+        const { fullBleed = false, contentScale = 1 } = options;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return '';
+
+        // Draw dark-slate tile background (full-bleed for iOS & Android maskable, rounded for desktop)
+        ctx.fillStyle = '#181E29';
+        if (fullBleed) {
+          ctx.fillRect(0, 0, size, size);
+        } else {
+          const r = size * 0.22;
+          ctx.beginPath();
+          ctx.moveTo(r, 0);
+          ctx.arcTo(size, 0, size, size, r);
+          ctx.arcTo(size, size, 0, size, r);
+          ctx.arcTo(0, size, 0, 0, r);
+          ctx.arcTo(0, 0, size, 0, r);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // Soft ambient glow behind the test tube
+        const cx = size / 2;
+        const cy = size / 2;
+        const glow = ctx.createRadialGradient(cx, cy, size * 0.05, cx, cy, size * 0.44);
+        glow.addColorStop(0, 'rgba(56, 189, 248, 0.16)');
+        glow.addColorStop(1, 'rgba(24, 30, 41, 0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, size, size);
+
+        // Scale & center the signature 4-colour test tube
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(contentScale, contentScale);
+
+        const tubeW = size * 0.31;
+        const tubeR = tubeW / 2;
+        const tubeTop = -size * 0.34;
+        const tubeStraightBottom = size * 0.21;
+        const tubeTotalBottom = tubeStraightBottom + tubeR;
+        const liquidTop = -size * 0.24;
+        const totalLiquidH = tubeTotalBottom - liquidTop;
+        const layerH = totalLiquidH / 4;
+
+        // Clip inside tube interior for flat uniform colour bands
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(-tubeR, tubeTop);
+        ctx.lineTo(-tubeR, tubeStraightBottom);
+        ctx.arc(0, tubeStraightBottom, tubeR, Math.PI, 0, true);
+        ctx.lineTo(tubeR, tubeTop);
+        ctx.closePath();
+        ctx.clip();
+
+        const layerColours = ['#D9434E', '#E6C23A', '#38A169', '#3B6FD4'];
+        layerColours.forEach((hex, idx) => {
+          const y = liquidTop + idx * layerH;
+          ctx.fillStyle = hex;
+          ctx.fillRect(-tubeR - 2, y, tubeW + 4, layerH + 1.5);
+        });
+        ctx.restore();
+
+        // Crisp glass tube border
+        ctx.strokeStyle = '#E2E8F0';
+        ctx.lineWidth = Math.max(2, size * 0.036);
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-tubeR, tubeTop);
+        ctx.lineTo(-tubeR, tubeStraightBottom);
+        ctx.arc(0, tubeStraightBottom, tubeR, Math.PI, 0, true);
+        ctx.lineTo(tubeR, tubeTop);
+        ctx.stroke();
+
+        // Flared glass rim
+        const rimW = tubeW + size * 0.09;
+        const rimH = size * 0.055;
+        const rimR = rimH / 2;
+        const rimX = -rimW / 2;
+        const rimY = tubeTop - rimH * 0.55;
+        ctx.fillStyle = '#E2E8F0';
+        ctx.beginPath();
+        ctx.moveTo(rimX + rimR, rimY);
+        ctx.arcTo(rimX + rimW, rimY, rimX + rimW, rimY + rimH, rimR);
+        ctx.arcTo(rimX + rimW, rimY + rimH, rimX, rimY + rimH, rimR);
+        ctx.arcTo(rimX, rimY + rimH, rimX, rimY, rimR);
+        ctx.arcTo(rimX, rimY, rimX + rimW, rimY, rimR);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.restore();
+        return canvas.toDataURL('image/png');
+      }
+
+      try {
+        // 1. iOS Home Screen icon (full-bleed 180x180 PNG so iOS applies its squircle cleanly)
+        const appleIconUrl = renderAppIconPng(180, { fullBleed: true, contentScale: 0.94 });
+        const appleLink = document.getElementById('apple-touch-icon');
+        if (appleLink && appleIconUrl) appleLink.href = appleIconUrl;
+
+        // 2. Standard & Maskable PWA icons
+        const icon192 = renderAppIconPng(192, { fullBleed: false, contentScale: 0.95 });
+        const icon512 = renderAppIconPng(512, { fullBleed: false, contentScale: 0.95 });
+        const iconMaskable512 = renderAppIconPng(512, { fullBleed: true, contentScale: 0.78 });
+
+        // Resolve absolute start_url & scope so data-URI manifest works cleanly on skysteve.com
+        const isHttp = window.location.protocol === 'http:' || window.location.protocol === 'https:';
+        const appUrl = isHttp
+          ? new URL('./', window.location.href).href
+          : 'https://www.skysteve.com/pour-decisions/';
+
+        const manifest = {
+          id: appUrl,
+          name: 'Pour Decisions',
+          short_name: 'Pour Decisions',
+          description: 'A calm, ad-free colour-sorting test tube puzzle.',
+          start_url: appUrl,
+          scope: appUrl,
+          display: 'standalone',
+          orientation: 'portrait',
+          background_color: '#141820',
+          theme_color: '#141820',
+          categories: ['games', 'puzzle'],
+          icons: [
+            { src: icon192, sizes: '192x192', type: 'image/png', purpose: 'any' },
+            { src: icon512, sizes: '512x512', type: 'image/png', purpose: 'any' },
+            { src: iconMaskable512, sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+          ]
+        };
+
+        const manifestLink = document.getElementById('app-manifest');
+        if (manifestLink) {
+          manifestLink.href = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify(manifest));
+        }
+      } catch (err) {
+        // Non-critical: game runs normally even if canvas export is restricted
+      }
     })();
   </script>
 </body>
